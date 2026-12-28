@@ -48,9 +48,7 @@ const asJsonObject = (value: Json | null | undefined): Record<string, Json> | nu
 
 const getErrorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-const BACKEND_URL =
-  (import.meta.env.VITE_BACKEND_URL as string | undefined) ||
-  (import.meta.env.PROD ? "" : "http://localhost:5000");
+import { aiRequest } from "@/lib/ai-api";
 
 const normalizeAIResponse = (value: unknown): ChatAIResponse => {
   if (!value || typeof value !== "object") return {};
@@ -146,7 +144,7 @@ const Chat = () => {
   };
 
   const handleSend = async () => {
-    if (!input.trim() || isLoading) return;
+    if (!user || !input.trim() || isLoading) return;
     const currentInput = input;
     const userMsg: Message = { id: Date.now(), role: "user", text: currentInput };
     const loadingMsg: Message = { id: Date.now() + 1, role: "ai", text: "", loading: true };
@@ -166,7 +164,7 @@ const Chat = () => {
     }
 
     // Build conversation history for context
-    const history = messages
+    const history = messages.slice(-24)
       .filter(m => m.role === "user" || (m.role === "ai" && m.analytics))
       .map(m => ({
         role: m.role === "user" ? "user" as const : "assistant" as const,
@@ -175,11 +173,7 @@ const Chat = () => {
     history.push({ role: "user", content: currentInput });
 
     try {
-      const resp = await fetch(`${BACKEND_URL}/api/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history }),
-      });
+      const resp = await aiRequest("chat", { messages: history }, user.id);
       if (!resp.ok) {
         const t = await resp.text();
         throw new Error(t || `AI request failed (${resp.status})`);
