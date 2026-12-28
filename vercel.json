@@ -1,0 +1,16 @@
+{
+  "rewrites": [
+    { "source": "/login", "destination": "/index.html" },
+    { "source": "/signup", "destination": "/index.html" },
+    { "source": "/forgot-password", "destination": "/index.html" },
+    { "source": "/reset-password", "destination": "/index.html" },
+    { "source": "/admin", "destination": "/index.html" },
+    { "source": "/editor", "destination": "/index.html" },
+    { "source": "/dashboard", "destination": "/index.html" },
+    { "source": "/chat", "destination": "/index.html" },
+    { "source": "/scanner", "destination": "/index.html" },
+    { "source": "/history", "destination": "/index.html" },
+    { "source": "/settings", "destination": "/index.html" },
+    { "source": "/blog/:id", "destination": "/index.html" }
+  ]
+}
