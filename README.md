@@ -38,6 +38,17 @@ The Vite development server uses port 8080; the Express API uses port 5000.
   `20261228180000_ai_quota_and_blog_security.sql`, to a **staging** database first.
   The migration adds an atomic quota of 12 AI calls per minute and 100 per UTC day per
   authenticated user. A missing or failing quota RPC blocks AI access.
+- The hosted legacy database has no recorded migration versions and already has
+  incomplete chat tables. Do **not** blindly replay the April migrations over it.
+  `20261228190000_reconcile_legacy_auth_and_user_data.sql` adds missing schema,
+  owner-only access, and a private signup trigger while preserving legacy data.
+  On a new staging database apply all migrations in order; on a legacy-schema
+  replica test the two December migrations only. Review the existing schema,
+  constraints, policies and migration history before planning a production rollout;
+  never mark the April migrations applied without verifying equivalent schema.
+  Existing orphaned legacy chat messages, if any, are not deleted; investigate and
+  validate the new foreign key before release. The reconciliation migration is not
+  intended to be run repeatedly.
 - The migration creates a blogs table/bucket if absent and adds restrictive write
   policies. Review compatibility with the existing live table, bucket and policies.
   Existing blog data is not deleted. Public blog reads remain permitted.
@@ -74,6 +85,7 @@ Cross-device history, robust data analysis, and calibrated bias findings remain 
 
 ```sh
 npm run test:security
+npm run test:database
 npm test
 npm run typecheck
 npm run build
@@ -81,5 +93,8 @@ npm run lint
 ```
 
 Security tests use mocked Supabase and Gemini responses; they do not consume API credits.
+The database test runs embedded PostgreSQL against fresh and reconstructed legacy
+schemas, including signup-trigger and cross-account row-policy assertions; it does
+not call or modify the hosted database.
 Live OAuth, SQL policy enforcement, deployment, and provider behavior require staging
 credentials and manual verification. 
