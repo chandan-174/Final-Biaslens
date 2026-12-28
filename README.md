@@ -1,40 +1,85 @@
-# AI Data & Decision Intelligence System
+# BiasLens — AI Data & Decision Intelligence
 
-## Overview
-
-An academic-oriented dashboard for data analysis and decision intelligence:
-
-- Google authentication (Supabase)
-- CSV upload + KPI summaries + charts
-- Bias signal detection with severity + suggested mitigations
-- AI chat + document scanning for bias-aware reasoning support
+An academic-oriented dashboard for CSV/Excel analysis, statistical-risk indicators,
+Gemini-assisted decision support, and document scanning. Findings are signals, not proof
+of bias or a substitute for domain expertise.
 
 ## Local development
 
-If you want to work locally using your own IDE, you can clone this repo and push changes.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
+Use Node.js 22 or later. Install both packages:
 
 ```sh
-# Install dependencies.
-npm i
+npm ci
+(cd backend && npm ci)
+cp .env.example .env
+cp backend/.env.example backend/.env
+```
 
-# Start the dev server.
+Set the frontend Supabase project URL and **publishable** key in root `.env`.
+Set the same project's server URL/publishable key and a **new** Gemini key in
+`backend/.env`. Never commit these files or put a Gemini key in a VITE_ variable.
+
+In separate terminals:
+
+```sh
+cd backend && npm start
+# From the repository root:
 npm run dev
 ```
 
-## What technologies are used for this project?
+The Vite development server uses port 8080; the Express API uses port 5000.
 
-This project is built with:
+## Security rollout (required before enabling the new API)
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+- Revoke/rotate the previously exposed Gemini key in Google AI Studio. Removing a file
+  in this branch does not remove it from earlier commits or forks. Review usage and
+  billing, and coordinate a separately approved history cleanup if appropriate.
+- Apply the checked-in Supabase migrations, including
+  `20261228180000_ai_quota_and_blog_security.sql`, to a **staging** database first.
+  The migration adds an atomic quota of 12 AI calls per minute and 100 per UTC day per
+  authenticated user. A missing or failing quota RPC blocks AI access.
+- The migration creates a blogs table/bucket if absent and adds restrictive write
+  policies. Review compatibility with the existing live table, bucket and policies.
+  Existing blog data is not deleted. Public blog reads remain permitted.
+- Grant admin privileges only through trusted Supabase administration. In the SQL editor
+  use the verified account UUID, not a user-supplied email or browser variable:
+  ```sql
+  update auth.users
+  set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role":"admin"}'::jsonb
+  where id = 'REPLACE_WITH_VERIFIED_ADMIN_UUID'::uuid;
+  ```
+  The administrator must sign out and sign back in to receive a refreshed JWT.
+  Regular users are not admins, even if they edit their own user_metadata.
+- Allowlist the exact local and production `/login` and `/reset-password` URLs
+  in Supabase Authentication > URL Configuration. Configure the Google OAuth provider.
+- In Vercel, configure `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`,
+  `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and **server-only** `GEMINI_API_KEY`.
+  Use the same Supabase project for frontend and backend. For cross-origin Express/API
+  hosting, set `ALLOWED_ORIGINS` to exact comma-separated frontend origins and set
+  `VITE_BACKEND_URL` appropriately. Same-origin Vercel calls need no separate API URL.
+- Deploy and test a preview first: regular/admin logins, OAuth and password reset,
+  API success/401/429, account switching, blog writes/RLS, and direct route refreshes.
+  Set provider spending limits/alerts as a further defense against multi-account abuse.
 
-## Academic note
+## Privacy and limitations
 
-Outputs are decision support, not ground truth. Validate findings with domain context and appropriate statistical methods.
+AI requests send user-submitted chat text, document text, or dashboard metadata to Gemini.
+Do not submit sensitive data without permission. Dashboard workspace/history remains
+on-device; its browser storage keys are namespaced by user ID, not encrypted. Previous
+unscoped keys are deliberately not loaded or automatically attributed to an account.
+Clear site data on shared devices if necessary (this removes local saved analyses).
+Cross-device history, robust data analysis, and calibrated bias findings remain future work.
+
+## Verification
+
+```sh
+npm run test:security
+npm test
+npm run typecheck
+npm run build
+npm run lint
+```
+
+Security tests use mocked Supabase and Gemini responses; they do not consume API credits.
+Live OAuth, SQL policy enforcement, deployment, and provider behavior require staging
+credentials and manual verification. 
