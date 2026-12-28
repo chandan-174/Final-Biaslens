@@ -37,13 +37,15 @@ The Vite development server uses port 8080; the Express API uses port 5000.
 - Apply the checked-in Supabase migrations, including
   `20261228180000_ai_quota_and_blog_security.sql`, to a **staging** database first.
   The migration adds an atomic quota of 12 AI calls per minute and 100 per UTC day per
-  authenticated user. A missing or failing quota RPC blocks AI access.
+  authenticated user. The follow-up `20261228200000_private_ai_quota_implementation.sql`
+  moves the privileged implementation into a non-exposed schema behind an invoker
+  wrapper. A missing or failing quota RPC blocks AI access.
 - The hosted legacy database has no recorded migration versions and already has
   incomplete chat tables. Do **not** blindly replay the April migrations over it.
   `20261228190000_reconcile_legacy_auth_and_user_data.sql` adds missing schema,
   owner-only access, and a private signup trigger while preserving legacy data.
   On a new staging database apply all migrations in order; on a legacy-schema
-  replica test the two December migrations only. Review the existing schema,
+  replica test the three December migrations only. Review the existing schema,
   constraints, policies and migration history before planning a production rollout;
   never mark the April migrations applied without verifying equivalent schema.
   Existing orphaned legacy chat messages, if any, are not deleted; investigate and
@@ -95,6 +97,9 @@ npm run lint
 Security tests use mocked Supabase and Gemini responses; they do not consume API credits.
 The database test runs embedded PostgreSQL against fresh and reconstructed legacy
 schemas, including signup-trigger and cross-account row-policy assertions; it does
-not call or modify the hosted database.
+not call or modify the hosted database. For an empty disposable hosted staging
+project only, `supabase/tests/hosted-phase1.sql` verifies real database roles,
+RLS, signup-trigger behavior and quotas inside a rollback-only transaction.
+Do not run that script on production.
 Live OAuth, SQL policy enforcement, deployment, and provider behavior require staging
 credentials and manual verification. 

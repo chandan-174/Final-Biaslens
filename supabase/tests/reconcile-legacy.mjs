@@ -33,6 +33,10 @@ for(const mode of ['fresh','legacy']){
  assert.equal((await db.query("select to_regprocedure('public.handle_new_user()') is null as gone")).rows[0].gone,true);
  await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub','${a}',false);`);
  assert.equal((await db.query('select count(*)::int n from public.profiles')).rows[0].n,1);
+ assert.equal((await db.query("select prosecdef from pg_proc where oid='public.consume_ai_quota()'::regprocedure")).rows[0].prosecdef,false);
+ for(let i=0;i<12;i++)assert.equal((await db.query('select public.consume_ai_quota() allowed')).rows[0].allowed,true);
+ assert.equal((await db.query('select public.consume_ai_quota() allowed')).rows[0].allowed,false);
+ await assert.rejects(db.query('select * from public.ai_request_quotas'));
  await db.exec(`insert into public.chat_sessions(id,user_id,title) values('${sess}','${a}','A session'); insert into public.chat_messages(session_id,role,content,bias_data) values('${sess}','user','hi',null); insert into public.document_scans(user_id,sentences) values('${a}','[]'); insert into storage.objects(bucket_id,name) values('avatars','${a}/avatar.png');`);
  await assert.rejects(db.exec(`insert into public.chat_sessions(user_id) values('${b}')`));
  await assert.rejects(db.exec(`insert into public.document_scans(user_id,sentences) values('${b}','[]')`));
@@ -40,11 +44,14 @@ for(const mode of ['fresh','legacy']){
  await assert.rejects(db.exec(`update public.chat_sessions set user_id='${b}' where id='${sess}'`));
  await assert.rejects(db.exec(`insert into public.blogs(title) values ('not admin')`));
  await db.exec(`select set_config('request.jwt.claim.sub','${b}',false);`);
+ assert.equal((await db.query('select public.consume_ai_quota() allowed')).rows[0].allowed,true);
  for(const table of ['chat_sessions','chat_messages','document_scans'])assert.equal((await db.query(`select count(*)::int n from public.${table}`)).rows[0].n,0);
  assert.equal((await db.query("select count(*)::int n from storage.objects where bucket_id='avatars'")).rows[0].n,0);
  await assert.rejects(db.exec(`insert into public.chat_messages(session_id,role,content) values('${sess}','user','x')`));
  await db.exec(`reset role; set role anon; select set_config('request.jwt.claim.sub','',false);`);
  await assert.rejects(db.query('select * from public.chat_sessions'));
+ await assert.rejects(db.query('select public.consume_ai_quota()'));
+ await assert.rejects(db.query('select biaslens_private.consume_ai_quota()'));
  await assert.rejects(db.exec("insert into public.blogs(title) values ('anon')"));
- await db.exec('reset role'); await db.close(); console.log(mode,'PASS: signup trigger, profiles, cross-account chat/scan/avatar isolation, blog access and anonymous denial');
+ await db.exec('reset role'); await db.close(); console.log(mode,'PASS: signup trigger, profiles, cross-account chat/scan/avatar isolation, blog access, private quota RPC and anonymous denial');
 }
