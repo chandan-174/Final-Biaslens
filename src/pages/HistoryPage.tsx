@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/contexts/AuthContext";
+import { workspaceStorage } from "@/lib/workspace-storage";
 import {
   History,
   Loader2,
@@ -32,6 +34,8 @@ const formatDate = (iso: string) => {
 };
 
 const HistoryPage = () => {
+  const { user } = useAuth();
+  const storage = workspaceStorage(user!.id);
   const navigate = useNavigate();
 
   const [items, setItems] = useState<HistoryRow[]>([]);
@@ -44,7 +48,7 @@ const HistoryPage = () => {
     setLoading(true);
 
     const raw = JSON.parse(
-      localStorage.getItem("dashboardHistory") || "[]"
+      storage.getItem("dashboardHistory") || "[]"
     );
 
     const dashboards: HistoryRow[] = raw.map((d: any) => ({
@@ -75,14 +79,14 @@ const HistoryPage = () => {
     e.stopPropagation();
 
     const all = JSON.parse(
-      localStorage.getItem("dashboardHistory") || "[]"
+      storage.getItem("dashboardHistory") || "[]"
     );
 
     const updated = all.filter(
       (d: any) => d.id.toString() !== item.id
     );
 
-    localStorage.setItem(
+    storage.setItem(
       "dashboardHistory",
       JSON.stringify(updated)
     );
@@ -93,7 +97,7 @@ const HistoryPage = () => {
   // 🔁 OPEN DASHBOARD
   const handleOpen = (item: HistoryRow) => {
     const all = JSON.parse(
-      localStorage.getItem("dashboardHistory") || "[]"
+      storage.getItem("dashboardHistory") || "[]"
     );
 
     const found = all.find(
@@ -101,7 +105,7 @@ const HistoryPage = () => {
     );
 
     if (found) {
-      localStorage.setItem(
+      storage.setItem(
         "restoreDashboard",
         JSON.stringify(found)
       );
@@ -159,7 +163,7 @@ const HistoryPage = () => {
             <motion.div
               key={item.id}
               onClick={() => {
-                const all = JSON.parse(localStorage.getItem("dashboardHistory") || "[]");
+                const all = JSON.parse(storage.getItem("dashboardHistory") || "[]");
                 const found = all.find((d: any) => d.id.toString() === item.id);
                 if (found) setPreview(found);
               }}
@@ -222,7 +226,7 @@ const HistoryPage = () => {
             {/* ACTION */}
             <button
               onClick={() => {
-                localStorage.setItem("restoreDashboard", JSON.stringify(preview));
+                storage.setItem("restoreDashboard", JSON.stringify(preview));
                 setPreview(null);
                 navigate("/dashboard");
               }}
