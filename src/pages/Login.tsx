@@ -8,7 +8,7 @@ import MeshBackground from "@/components/MeshBackground";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 
-const ADMIN_EMAIL = "chandansharma268908@gmail.com";
+import { isAdmin, useAuth } from "@/contexts/AuthContext";
 
 const Login = () => {
   const [email, setEmail] = useState("");
@@ -18,15 +18,17 @@ const Login = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
 
-  // 🔹 On page load (covers Google login return + refresh)
-
+  const { user, loading: authLoading } = useAuth();
+  useEffect(() => {
+    if (!authLoading && user) navigate(isAdmin(user) ? "/admin" : "/dashboard", { replace: true });
+  }, [authLoading, user, navigate]);
 
   // 🔹 Email/password login
   const handleSubmit = async (e: React.FormEvent) => {
   e.preventDefault();
   setLoading(true);
 
-  const { error, data } = await supabase.auth.signInWithPassword({
+  const { error } = await supabase.auth.signInWithPassword({
     email,
     password,
   });
@@ -34,28 +36,15 @@ const Login = () => {
   setLoading(false);
 
   if (error) {
-    toast({
-      title: "Login failed",
-      description: error.message,
-      variant: "destructive",
-    });
-    return;
-  }
-
-  const userEmail = data.user?.email?.toLowerCase();
-
-  if (userEmail === ADMIN_EMAIL.toLowerCase()) {
-    navigate("/admin", { replace: true });
-  } else {
-    navigate("/dashboard", { replace: true });
+    toast({ title: "Login failed", description: error.message, variant: "destructive" });
   }
 };
-  // 🔹 Google login (return handled by useEffect above)
+  // Return to this login route on the current trusted deployment.
   const handleGoogleLogin = async () => {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: "https://final-biaslens.vercel.app",
+        redirectTo: `${window.location.origin}/login`,
       },
     });
 
