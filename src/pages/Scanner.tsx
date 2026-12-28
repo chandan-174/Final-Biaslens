@@ -10,9 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSearchParams } from "react-router-dom";
 
-const BACKEND_URL =
-  (import.meta.env.VITE_BACKEND_URL as string | undefined) ||
-  (import.meta.env.PROD ? "" : "http://localhost:5000");
+import { aiRequest } from "@/lib/ai-api";
 
 interface SentenceBias {
   text: string;
@@ -110,15 +108,12 @@ const Scanner = () => {
   };
 
   const scanText = useCallback(async (text: string) => {
+    if (!user) return;
     setLoading(true);
     setSentences([]);
     setSelected(null);
     try {
-      const resp = await fetch(`${BACKEND_URL}/api/scan-document`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
-      });
+      const resp = await aiRequest("scan-document", { text }, user.id);
       if (!resp.ok) {
         const t = await resp.text();
         throw new Error(t || `Scan request failed (${resp.status})`);
@@ -147,6 +142,10 @@ const Scanner = () => {
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 96 * 1024 || !file.name.toLowerCase().endsWith(".txt")) {
+      toast({ title: "Choose a TXT file under 96 KB", variant: "destructive" });
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (ev) => {
       const text = ev.target?.result as string;
@@ -277,9 +276,7 @@ const Scanner = () => {
 
         <DecisionScore
           score={score}
-          label="Decision Score"
           hint={`${biasCount} finding${biasCount === 1 ? "" : "s"} · ${highCount} high severity`}
-          className="bg-card/80 backdrop-blur"
         />
 
         <div>
