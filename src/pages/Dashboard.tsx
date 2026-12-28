@@ -21,15 +21,16 @@ import DecisionScore from "@/components/DecisionScore";
 import { parseFile } from "@/lib/file-parser";
 import jsPDF from "jspdf";
 import * as htmlToImage from "html-to-image";
-import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/contexts/AuthContext";
+import { workspaceStorage } from "@/lib/workspace-storage";
 
-const BACKEND_URL =
-  (import.meta.env.VITE_BACKEND_URL as string | undefined) ||
-  (import.meta.env.PROD ? "" : "http://localhost:5000");
+import { aiRequest } from "@/lib/ai-api";
 
 
 
 const Dashboard = () => {
+  const { user } = useAuth();
+  const storage = workspaceStorage(user!.id);
   const [parsedData, setParsedData] = useState<ParsedCSV | null>(null);
   const [biasAlerts, setBiasAlerts] = useState<BiasAlert[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -39,30 +40,26 @@ const Dashboard = () => {
 
 
 const askAI = async () => {
-  if (!parsedData || !query) return;
+  if (!user || !parsedData || !query) return;
 
   setChatLoading(true);
 
   try {
     console.log("STEP 1: sending request");
 
-    const resp = await fetch(`${BACKEND_URL}/api/chat`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    const resp = await aiRequest("chat", {
         messages: [{ role: "user", content: query }],
-      }),
-    });
+      }, user.id);
 
     const data = (await resp.json().catch(() => ({}))) as { content?: string; error?: string };
-    console.log("STEP 2: response data:", data);
+    
 
     if (!resp.ok) {
       toast.error(data.error || `AI request failed (${resp.status})`);
       return;
     }
 
-    setAnswer(data.content || "No content field");
+    setAnswer(JSON.parse(data.content || "{}").analytics || "No content available");
   } catch (err) {
     console.error("STEP 4: crash:", err);
     toast.error("Crash happened");
@@ -244,7 +241,7 @@ const generateReport = async () => {
 
   // 🚀 REAL AI FUNCTION
   const fetchAIInsights = async () => {
-    if (!parsedData) return;
+    if (!user || !parsedData) return;
 
     setAiLoading(true);
 
@@ -261,13 +258,9 @@ Bias Alerts: ${biasAlerts.map((b) => b.title).join(", ")}
 Give 3 short insights about trends, risks, and decisions.
 `;
 
-      const resp = await fetch(`${BACKEND_URL}/api/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const resp = await aiRequest("chat", {
           messages: [{ role: "user", content: prompt }],
-        }),
-      });
+        }, user.id);
 
       const data = (await resp.json().catch(() => ({}))) as { content?: string; error?: string };
       if (!resp.ok) {
@@ -276,7 +269,8 @@ Give 3 short insights about trends, risks, and decisions.
       }
 
       const text = data?.content || "";
-      const lines = text.split("\n").filter(Boolean);
+      const parsed = JSON.parse(text) as { analytics?: string };
+      const lines = (parsed.analytics || "").split("\n").filter(Boolean);
 
       setAiInsights(lines);
     } catch (err) {
@@ -295,20 +289,17 @@ Give 3 short insights about trends, risks, and decisions.
 
   // 🔁 RESTORE
   useEffect(() => {
-    const restore = localStorage.getItem("restoreDashboard");
+    const restore = storage.getItem("restoreDashboard");
 
     if (restore) {
       const data = JSON.parse(restore);
       setParsedData(data.parsedData);
       setBiasAlerts(data.biasAlerts || []);
-      localStorage.removeItem("restoreDashboard");
+      storage.removeItem("restoreDashboard");
+      return;
     }
-  }, []);
-
-  // 🔁 LOAD SAVED
-  useEffect(() => {
-    const savedData = localStorage.getItem("csvData");
-    const savedAlerts = localStorage.getItem("biasAlerts");
+    const savedData = storage.getItem("csvData");
+    const savedAlerts = storage.getItem("biasAlerts");
 
     if (savedData) setParsedData(JSON.parse(savedData));
     if (savedAlerts) setBiasAlerts(JSON.parse(savedAlerts));
@@ -364,8 +355,8 @@ Give 3 short insights about trends, risks, and decisions.
       setParsedData(data);
       const alerts = detectBiases(data);
       setBiasAlerts(alerts);
-      localStorage.setItem("csvData", JSON.stringify(data));
-      localStorage.setItem("biasAlerts", JSON.stringify(alerts));
+      storage.setItem("csvData", JSON.stringify(data));
+      storage.setItem("biasAlerts", JSON.stringify(alerts));
 
       toast.success(
         `Loaded ${data.rowCount} rows × ${data.colCount} columns`
@@ -487,8 +478,8 @@ Frank,Male,72000,Engineering`;
             onClick={() => {
               setParsedData(null);
               setBiasAlerts([]);
-              localStorage.removeItem("csvData");
-              localStorage.removeItem("biasAlerts");
+              storage.removeItem("csvData");
+              storage.removeItem("biasAlerts");
             }}
           >
             <Upload size={14} className="mr-1.5" />
@@ -510,10 +501,10 @@ Frank,Male,72000,Engineering`;
             size="sm"
             onClick={() => {
               const existing = JSON.parse(
-                localStorage.getItem("dashboardHistory") || "[]"
+                storage.getItem("dashboardHistory") || "[]"
               );
 
-              localStorage.setItem(
+              storage.setItem(
                 "dashboardHistory",
                 JSON.stringify([
                   {
