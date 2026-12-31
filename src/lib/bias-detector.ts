@@ -1,4 +1,4 @@
-import type { ParsedCSV } from "./csv-parser";
+import { isMissing, numericValue, quantile, type ParsedCSV } from "./csv-parser";
 
 export interface BiasAlert {
   type: "sampling" | "survivorship" | "outlier" | "confirmation" | "anchoring" | "distribution";
@@ -8,139 +8,48 @@ export interface BiasAlert {
   affectedColumn?: string;
 }
 
+export const improvementByType: Record<BiasAlert["type"], string> = {
+  sampling: "Check the sampling frame, representativeness and period; collect independent evidence before extrapolating.",
+  survivorship: "Investigate why values are missing and compare complete and incomplete records before choosing an imputation strategy.",
+  outlier: "Verify unusual records with their source. Compare median/IQR and mean; do not remove legitimate extremes automatically.",
+  confirmation: "Compare subgroups and relevant population proportions. Imbalance alone does not establish unfairness.",
+  anchoring: "Review the full distribution and use robust summaries; examine whether assumptions change conclusions.",
+  distribution: "Check measurement, rounding, duplication and filtering; confirm uniformity is expected.",
+};
+
 export function detectBiases(data: ParsedCSV): BiasAlert[] {
   const alerts: BiasAlert[] = [];
-
-  // 1. Small sample size bias
-  if (data.rowCount < 30) {
-    alerts.push({
-      type: "sampling",
-      severity: "high",
-      title: "Small Sample Size",
-      description: `Only ${data.rowCount} rows detected. Statistical conclusions may be unreliable with fewer than 30 data points.`,
-    });
-  } else if (data.rowCount < 100) {
-    alerts.push({
-      type: "sampling",
-      severity: "medium",
-      title: "Limited Sample Size",
-      description: `${data.rowCount} rows may not be representative. Consider whether this sample captures full population variance.`,
-    });
+  if (data.rowCount < 100) alerts.push({type:"sampling", severity:data.rowCount < 30 ? "high" : "medium",
+    title:"Limited sample size", description:`Only ${data.rowCount} rows. This screening threshold is heuristic; adequate sample size depends on variability, design and intended inference.`});
+  for (const column of data.headers) {
+    const present = data.rows.map(r => r[column]).filter(v => !isMissing(v));
+    const missing = data.rowCount - present.length;
+    const pct = 100 * missing / data.rowCount;
+    if (pct > 20) alerts.push({type:"survivorship", severity:pct > 50 ? "high" : "medium", title:"Missing values",
+      affectedColumn:column, description:`${missing}/${data.rowCount} cells (${pct.toFixed(1)}%) are missing. Missingness may affect estimates; its mechanism is unknown.`});
+    if (data.numericColumns.includes(column)) {
+      const values = present.map(numericValue).filter((n): n is number => n !== undefined).sort((a,b) => a-b);
+      if (values.length < 4) continue;
+      const q1=quantile(values,.25), q3=quantile(values,.75), iqr=q3-q1;
+      const outliers=values.filter(n => n < q1-1.5*iqr || n > q3+1.5*iqr).length;
+      if (outliers) alerts.push({type:"outlier", severity:outliers/values.length > .15 ? "medium" : "low", title:"IQR outliers",
+        affectedColumn:column, description:`${outliers}/${values.length} valid values fall outside the 1.5 × IQR fences. These are unusual by this rule, not necessarily errors.`});
+      if (values.length >= 10 && values[0]===values[values.length-1]) alerts.push({type:"distribution", severity:"low",title:"Constant numeric column",
+        affectedColumn:column,description:`All ${values.length} valid values are identical. This field cannot explain variation within this dataset.`});
+      if (values.length >= 10 && iqr>0) {
+        const bowley=(q3+q1-2*quantile(values,.5))/iqr;
+        if (Math.abs(bowley)>.5) alerts.push({type:"anchoring",severity:"low",title:"Asymmetric middle distribution",
+          affectedColumn:column,description:`Quartile skewness is ${bowley.toFixed(2)} (range -1 to 1). The central distribution is asymmetric; examine median and quantiles.`});
+      }
+    } else {
+      const counts = new Map<string,number>();
+      for (const v of present) counts.set(String(v),(counts.get(String(v))??0)+1);
+      const max = Math.max(0,...counts.values());
+      if (counts.size >= 2 && counts.size <= 30 && present.length && max/present.length>.7) alerts.push({
+        type:"confirmation",severity:max/present.length>.9?"medium":"low", title:"Category concentration",affectedColumn:column,
+        description:`One category represents ${(100*max/present.length).toFixed(1)}% of ${present.length} nonmissing rows. Check whether this reflects the target population.`});
+    }
   }
-
-  // 2. Missing data bias
-  data.headers.forEach((col) => {
-    const missing = data.rows.filter(
-      (r) => r[col] === null || r[col] === undefined || r[col] === ""
-    ).length;
-    const pct = (missing / data.rowCount) * 100;
-    if (pct > 20) {
-      alerts.push({
-        type: "survivorship",
-        severity: pct > 50 ? "high" : "medium",
-        title: "Missing Data Bias",
-        description: `Column "${col}" has ${pct.toFixed(0)}% missing values. Missing data is rarely random — it may skew results toward surviving records.`,
-        affectedColumn: col,
-      });
-    }
-  });
-
-  // 3. Outlier detection (IQR method) on numeric columns
-  data.numericColumns.forEach((col) => {
-    const values = data.rows
-      .map((r) => Number(r[col]))
-      .filter((v) => !isNaN(v))
-      .sort((a, b) => a - b);
-
-    if (values.length < 4) return;
-
-    const q1 = values[Math.floor(values.length * 0.25)];
-    const q3 = values[Math.floor(values.length * 0.75)];
-    const iqr = q3 - q1;
-    const lower = q1 - 1.5 * iqr;
-    const upper = q3 + 1.5 * iqr;
-    const outliers = values.filter((v) => v < lower || v > upper);
-    const outlierPct = (outliers.length / values.length) * 100;
-
-    if (outlierPct > 5) {
-      alerts.push({
-        type: "outlier",
-        severity: outlierPct > 15 ? "high" : "medium",
-        title: "Outlier Concentration",
-        description: `${outlierPct.toFixed(1)}% of values in "${col}" are statistical outliers. These may disproportionately influence means and trends.`,
-        affectedColumn: col,
-      });
-    }
-  });
-
-  // 4. Distribution skewness (anchoring bias indicator)
-  data.numericColumns.slice(0, 4).forEach((col) => {
-    const values = data.rows.map((r) => Number(r[col])).filter((v) => !isNaN(v));
-    if (values.length < 10) return;
-
-    const mean = values.reduce((a, b) => a + b, 0) / values.length;
-    const sorted = [...values].sort((a, b) => a - b);
-    const median = sorted[Math.floor(sorted.length / 2)];
-
-    const skewRatio = mean !== 0 ? Math.abs((mean - median) / mean) : 0;
-    if (skewRatio > 0.3) {
-      alerts.push({
-        type: "anchoring",
-        severity: skewRatio > 0.6 ? "high" : "medium",
-        title: "Skewed Distribution",
-        description: `"${col}" has a ${mean > median ? "right" : "left"}-skewed distribution (mean/median diverge by ${(skewRatio * 100).toFixed(0)}%). Averages may anchor perception away from typical values.`,
-        affectedColumn: col,
-      });
-    }
-  });
-
-  // 5. Category imbalance (confirmation bias risk)
-  data.categoricalColumns.slice(0, 3).forEach((col) => {
-    const counts: Record<string, number> = {};
-    data.rows.forEach((r) => {
-      const key = String(r[col] ?? "");
-      if (key) counts[key] = (counts[key] || 0) + 1;
-    });
-
-    const entries = Object.entries(counts);
-    if (entries.length < 2) return;
-
-    const max = Math.max(...entries.map(([, v]) => v));
-    const total = entries.reduce((a, [, v]) => a + v, 0);
-    const dominance = (max / total) * 100;
-
-    if (dominance > 70 && entries.length > 2) {
-      alerts.push({
-        type: "confirmation",
-        severity: dominance > 85 ? "high" : "medium",
-        title: "Category Imbalance",
-        description: `One category in "${col}" dominates at ${dominance.toFixed(0)}%. Under-represented groups may be invisible in aggregate analysis.`,
-        affectedColumn: col,
-      });
-    }
-  });
-
-  // 6. Uniform/low-variance detection
-  data.numericColumns.slice(0, 4).forEach((col) => {
-    const values = data.rows.map((r) => Number(r[col])).filter((v) => !isNaN(v));
-    if (values.length < 10) return;
-
-    const mean = values.reduce((a, b) => a + b, 0) / values.length;
-    const variance = values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length;
-    const cv = mean !== 0 ? Math.sqrt(variance) / Math.abs(mean) : 0;
-
-    if (cv < 0.05 && mean !== 0) {
-      alerts.push({
-        type: "distribution",
-        severity: "low",
-        title: "Suspiciously Low Variance",
-        description: `"${col}" has a coefficient of variation of ${(cv * 100).toFixed(1)}%. This uniformity may indicate data filtering or rounding.`,
-        affectedColumn: col,
-      });
-    }
-  });
-
-  // Sort by severity
-  const severityOrder = { high: 0, medium: 1, low: 2 };
-  return alerts.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
+  const order={high:0,medium:1,low:2};
+  return alerts.sort((a,b)=>order[a.severity]-order[b.severity]);
 }

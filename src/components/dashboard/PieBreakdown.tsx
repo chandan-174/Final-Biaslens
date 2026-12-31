@@ -27,7 +27,7 @@ const PieBreakdown = ({ data, title = "Category Breakdown" }: PieBreakdownProps)
   return (
     <div className="bg-card border border-border rounded-xl p-5">
       <h3 className="font-display font-bold text-sm mb-1">{title}</h3>
-      <p className="text-[10px] text-muted-foreground mb-4">Distribution breakdown</p>
+      <p className="text-[10px] text-muted-foreground mb-4">Share of all records</p>
       <ResponsiveContainer width="100%" height={180}>
         <PieChart>
           <Pie data={data} cx="50%" cy="50%" innerRadius={45} outerRadius={70} dataKey="value" stroke="none">
@@ -46,7 +46,7 @@ const PieBreakdown = ({ data, title = "Category Breakdown" }: PieBreakdownProps)
               <span className="text-muted-foreground truncate max-w-[120px]">{d.name}</span>
             </div>
             <span className="font-display font-bold">
-              {total > 0 ? ((d.value / total) * 100).toFixed(0) : 0}%
+              {total > 0 ? ((d.value / total) * 100).toFixed(1) : 0}% · {d.value}
             </span>
           </div>
         ))}

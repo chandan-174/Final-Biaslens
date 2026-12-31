@@ -10,14 +10,10 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSearchParams } from "react-router-dom";
 
+import { parseDocument, MAX_DOCUMENT_CHARS } from "@/lib/file-parser";
 import { aiRequest } from "@/lib/ai-api";
 
-interface SentenceBias {
-  text: string;
-  severity: "none" | "low" | "medium" | "high";
-  biasType?: string;
-  explanation?: string;
-}
+import { reviewDocumentLocally, type SentenceBias } from "@/lib/document-review";
 
 const severityBg: Record<string, string> = {
   none: "",
@@ -51,6 +47,7 @@ const Scanner = () => {
   const [loading, setLoading] = useState(false);
   const [textInput, setTextInput] = useState("");
   const [hasDoc, setHasDoc] = useState(false);
+  const [mode,setMode]=useState<"local"|"ai">("local");
   const { toast } = useToast();
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -64,12 +61,13 @@ const Scanner = () => {
       try {
         const { data, error } = await supabase
           .from("document_scans")
-          .select("sentences")
+          .select("sentences,title")
           .eq("id", scanIdParam)
           .maybeSingle();
         if (error) throw error;
         if (!cancelled && data) {
           setSentences(data.sentences as unknown as SentenceBias[]);
+          setMode(data.title.startsWith("[Rule-based]")?"local":"ai");
           setHasDoc(true);
         }
       } catch (e: unknown) {
@@ -96,7 +94,7 @@ const Scanner = () => {
 
     const { error } = await supabase.from("document_scans").insert({
       user_id: user.id,
-      title,
+      title: mode==="local"?"[Rule-based] "+title:title,
       snippet,
       sentences: parsed as unknown as Json,
       total_sentences: total,
@@ -104,19 +102,23 @@ const Scanner = () => {
       high_count: highCount,
       score,
     });
-    if (error) console.error("Failed to persist scan", error);
+    if (error) toast({title:"Scan completed but history could not be saved",variant:"destructive"});
   };
 
   const scanText = useCallback(async (text: string) => {
-    if (!user) return;
+    if (!user || !text.trim() || text.length > MAX_DOCUMENT_CHARS) return;
     setLoading(true);
     setSentences([]);
     setSelected(null);
     try {
+      if (mode==="local") {
+        const local=reviewDocumentLocally(text);
+        setSentences(local);setHasDoc(true);await persistScan(local,text);return;
+      }
       const resp = await aiRequest("scan-document", { text }, user.id);
       if (!resp.ok) {
-        const t = await resp.text();
-        throw new Error(t || `Scan request failed (${resp.status})`);
+        const t = await resp.json().catch(()=>({}));
+        throw new Error(t.error || `Scan request failed (${resp.status})`);
       }
       const data = (await resp.json()) as { content?: string };
 
@@ -137,21 +139,20 @@ const Scanner = () => {
       setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toast, user]);
+  }, [toast, user, mode]);
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value="";
     if (!file) return;
-    if (file.size > 96 * 1024 || !file.name.toLowerCase().endsWith(".txt")) {
-      toast({ title: "Choose a TXT file under 96 KB", variant: "destructive" });
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const text = ev.target?.result as string;
-      if (text) scanText(text);
-    };
-    reader.readAsText(file);
+    setLoading(true);
+    try {
+      const text=await parseDocument(file);
+      setTextInput(text);
+      toast({title:"Text extracted",description:"Review it before sending to Gemini."});
+    } catch(e) {
+      toast({title:"Could not extract text",description:getErrorMessage(e),variant:"destructive"});
+    } finally {setLoading(false);}
   };
 
   const biasCount = sentences.filter((s) => s.severity !== "none").length;
@@ -172,17 +173,20 @@ const Scanner = () => {
             </div>
             <h2 className="font-display font-bold text-xl mb-2">Scan for Biases</h2>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Paste text or upload a .txt file. AI will analyze each sentence for cognitive biases.
+              Paste text or extract from TXT, text-based PDF or DOCX (5 MB, 24,000 characters). Review extracted text before sending.
             </p>
           </div>
 
           <div className="card-premium border border-border rounded-xl p-6 space-y-4">
             <Textarea
               value={textInput}
+              maxLength={MAX_DOCUMENT_CHARS}
               onChange={(e) => setTextInput(e.target.value)}
               placeholder="Paste your document text here..."
-              className="min-h-[160px] text-xs bg-background"
+              className="min-h-[160px] text-xs bg-background" disabled={loading}
             />
+            <label className="text-xs block">Review method <select value={mode} onChange={e=>setMode(e.target.value as "local"|"ai")} className="ml-2 p-2 border rounded bg-background" disabled={loading}><option value="local">Local rules (English)</option><option value="ai">Gemini AI</option></select></label>
+            <p className="text-xs text-muted-foreground">{mode==="local"?"Local keyword rules flag a limited set of language patterns; context can produce false positives. No Gemini request.":"Gemini sends document text to the AI provider and requires a configured provider key; results can be incomplete or wrong."} Results are saved to your account. Avoid confidential data. {textInput.length}/{MAX_DOCUMENT_CHARS}</p>
             <div className="flex gap-2">
               <Button
                 onClick={() => textInput.trim() && scanText(textInput)}
@@ -195,10 +199,10 @@ const Scanner = () => {
               <label>
                 <Button variant="outline" className="text-xs" asChild>
                   <span>
-                    <Upload size={14} className="mr-1.5" /> Upload .txt
+                    <Upload size={14} className="mr-1.5" /> Upload file
                   </span>
                 </Button>
-                <input type="file" accept=".txt" className="hidden" onChange={handleFileUpload} />
+                <input type="file" accept=".txt,.pdf,.docx" disabled={loading} className="hidden" onChange={handleFileUpload} />
               </label>
             </div>
           </div>
@@ -224,7 +228,7 @@ const Scanner = () => {
               Document Scanner
             </h1>
             <p className="text-[11px] text-muted-foreground mt-0.5">
-              {sentences.length} sentences analyzed · Built for Academic Use
+              {sentences.length} sentence segments · {mode==="local"?"Local rule-based review":"Gemini-assisted review"}
             </p>
           </div>
           <div className="flex gap-2">
@@ -236,7 +240,7 @@ const Scanner = () => {
             >
               <Brain size={14} className="mr-1.5" /> {biasCount} Biases
             </Button>
-            <Button variant="outline" size="sm" className="text-xs" onClick={() => { setHasDoc(false); setSentences([]); setTextInput(""); if (scanIdParam) setSearchParams({}); }}>
+            <Button variant="outline" size="sm" className="text-xs" onClick={() => { setHasDoc(false); setSentences([]); setSelected(null); setShowPanel(false); setTextInput(""); if (scanIdParam) setSearchParams({}); }}>
               <Upload size={14} className="mr-1.5" /> New Scan
             </Button>
           </div>
@@ -257,9 +261,9 @@ const Scanner = () => {
         </div>
 
         <div className="flex items-center gap-4 mt-4 text-[10px] text-muted-foreground flex-wrap">
-          <div className="flex items-center gap-1.5"><div className="w-3 h-1.5 rounded bg-bias" /> High bias</div>
+          <div className="flex items-center gap-1.5"><div className="w-3 h-1.5 rounded bg-bias" /> High-priority flag</div>
           <div className="flex items-center gap-1.5"><div className="w-3 h-1.5 rounded bg-warning" /> Medium/Low</div>
-          <div className="flex items-center gap-1.5"><div className="w-3 h-1.5 rounded bg-muted" /> Clean</div>
+          <div className="flex items-center gap-1.5"><div className="w-3 h-1.5 rounded bg-muted" /> No flag</div>
         </div>
       </div>
 
@@ -276,11 +280,11 @@ const Scanner = () => {
 
         <DecisionScore
           score={score}
-          hint={`${biasCount} finding${biasCount === 1 ? "" : "s"} · ${highCount} high severity`}
+          hint={`Unflagged sentence share, not a validated score. ${biasCount} finding${biasCount === 1 ? "" : "s"} · ${highCount} high severity`}
         />
 
         <div>
-          <h3 className="font-display font-bold text-xs mb-3">Biases Found</h3>
+          <h3 className="font-display font-bold text-xs mb-3">Potential bias indicators</h3>
           <div className="space-y-2">
             {sentences
               .filter((s) => s.severity !== "none")

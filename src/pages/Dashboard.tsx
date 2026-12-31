@@ -1,14 +1,9 @@
-import { useState, useCallback, useEffect } from "react";
-import { Upload } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Upload, Save, Sparkles, Database, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import {
-  parseCSVFile,
-  computeKPIs,
-  computePieData,
-  type ParsedCSV,
-} from "@/lib/csv-parser";
-import { detectBiases, type BiasAlert } from "@/lib/bias-detector";
+import { computeKPIs, computePieData, profileColumns, formatNumber, type ParsedCSV } from "@/lib/csv-parser";
+import { detectBiases, improvementByType } from "@/lib/bias-detector";
 import FileUploadZone from "@/components/dashboard/FileUploadZone";
 import KPICards from "@/components/dashboard/KPICards";
 import MainChart from "@/components/dashboard/MainChart";
@@ -17,563 +12,126 @@ import DataTable from "@/components/dashboard/DataTable";
 import BiasAlerts from "@/components/dashboard/BiasAlerts";
 import BiasBreakdown from "@/components/dashboard/BiasBreakdown";
 import ExportButtons from "@/components/dashboard/ExportButtons";
-import DecisionScore from "@/components/DecisionScore";
-import { parseFile } from "@/lib/file-parser";
-import jsPDF from "jspdf";
-import * as htmlToImage from "html-to-image";
+import { parseDatasetFile } from "@/lib/file-parser";
 import { useAuth } from "@/contexts/AuthContext";
 import { workspaceStorage } from "@/lib/workspace-storage";
-
 import { aiRequest } from "@/lib/ai-api";
 
-
-
-const Dashboard = () => {
-  const { user } = useAuth();
-  const storage = workspaceStorage(user!.id);
-  const [parsedData, setParsedData] = useState<ParsedCSV | null>(null);
-  const [biasAlerts, setBiasAlerts] = useState<BiasAlert[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [query, setQuery] = useState("");
-  const [answer, setAnswer] = useState("");
-  const [chatLoading, setChatLoading] = useState(false);
-
-
-const askAI = async () => {
-  if (!user || !parsedData || !query) return;
-
-  setChatLoading(true);
-
-  try {
-    console.log("STEP 1: sending request");
-
-    const resp = await aiRequest("chat", {
-        messages: [{ role: "user", content: query }],
-      }, user.id);
-
-    const data = (await resp.json().catch(() => ({}))) as { content?: string; error?: string };
-    
-
-    if (!resp.ok) {
-      toast.error(data.error || `AI request failed (${resp.status})`);
-      return;
-    }
-
-    setAnswer(JSON.parse(data.content || "{}").analytics || "No content available");
-  } catch (err) {
-    console.error("STEP 4: crash:", err);
-    toast.error("Crash happened");
-  } finally {
-    setChatLoading(false);
-  }
-};
-  
-
-
-  
-
-      
-
-  // ✅ AI STATES
-  const [aiInsights, setAiInsights] = useState<string[]>([]);
-  const [aiLoading, setAiLoading] = useState(false);
-
-  // ✅ LOCAL INSIGHTS (fallback)
-  const generateInsights = () => {
-    if (!parsedData) return [];
-
-    const insights: string[] = [];
-
-    if (parsedData.rowCount > 500) {
-      insights.push("Large dataset detected. Insights are more reliable.");
-    } else {
-      insights.push("Small dataset. Interpret trends carefully.");
-    }
-
-    if (biasAlerts.length > 0) {
-      const high = biasAlerts.filter((b) => b.severity === "high").length;
-
-      if (high > 0) {
-        insights.push("High-risk bias detected. Decisions may be unreliable.");
-      } else {
-        insights.push("Moderate bias detected. Review before decision-making.");
-      }
-    } else {
-      insights.push("No major bias detected. Data looks relatively balanced.");
-    }
-
-    if (parsedData.numericColumns.length > 2) {
-      insights.push(
-        "Multiple numeric variables present. Good for comparative analysis."
-      );
-    }
-
-    return insights;
-  };
-
-const generateReport = async () => {
-  try {
-    if (!parsedData) return;
-
-    const doc = new jsPDF();
-    let y = 10;
-
-    // TITLE
-    doc.setFontSize(16);
-    doc.text("AI Decision Intelligence Report", 10, y);
-
-    y += 10;
-
-    // DATASET INFO
-    doc.setFontSize(10);
-    doc.text(`File: ${parsedData.fileName}`, 10, y);
-    y += 6;
-    doc.text(`Rows: ${parsedData.rowCount}`, 10, y);
-    y += 6;
-    doc.text(`Columns: ${parsedData.colCount}`, 10, y);
-
-    y += 10;
-
-    // SUMMARY
-    doc.setFontSize(12);
-    doc.text("AI Summary:", 10, y);
-    y += 6;
-
-    const summaryText =
-      aiInsights.length > 0
-        ? aiInsights.join(" ")
-        : generateInsights().join(" ");
-
-    const split = doc.splitTextToSize(summaryText, 180);
-    doc.setFontSize(10);
-    doc.text(split, 10, y);
-
-    y += split.length * 5 + 5;
-
-    // 🔥 CHART (SAFE VERSION — NO ERROR)
-    const chartElement = document.querySelector(
-      "[data-chart-export]"
-    ) as HTMLElement | null;
-
-    if (chartElement) {
-      if (y > 180) {
-        doc.addPage();
-        y = 10;
-      }
-
-      doc.setFontSize(12);
-      doc.text("Chart Analysis:", 10, y);
-      y += 6;
-
-      const canvas = await htmlToImage.toCanvas(chartElement);
-
-      const img = canvas.toDataURL("image/png");
-
-      doc.addImage(img, "PNG", 10, y, 180, 100);
-
-      y += 110;
-    }
-
-    // INSIGHTS
-    const insights = generateInsights();
-    const decisions = generateDecisions();
-
-    if (y > 250) {
-      doc.addPage();
-      y = 10;
-    }
-
-    doc.setFontSize(12);
-    doc.text("Key Insights:", 10, y);
-    y += 6;
-
-    insights.forEach((ins) => {
-      doc.setFontSize(10);
-      doc.text(`• ${ins}`, 10, y);
-      y += 5;
-    });
-
-    y += 5;
-
-    doc.setFontSize(12);
-    doc.text("Decision Suggestions:", 10, y);
-    y += 6;
-
-    decisions.forEach((dec) => {
-      doc.setFontSize(10);
-      doc.text(`• ${dec}`, 10, y);
-      y += 5;
-    });
-
-    doc.save("AI_Report.pdf");
-
-    toast.success("Report generated ✅");
-  } catch (err) {
-    console.error(err);
-    toast.error("Report failed ❌");
-  }
-};
-
-
-  const generateDecisions = () => {
-  if (!parsedData) return [];
-
-  const decisions: string[] = [];
-
-  if (biasAlerts.some((b) => b.type === "sampling")) {
-    decisions.push("Improve data sampling before making decisions.");
-  }
-
-  if (parsedData.numericColumns.length > 2) {
-    decisions.push("Use comparative analysis across numeric fields.");
-  }
-
-  if (biasAlerts.some((b) => b.severity === "high")) {
-    decisions.push("Avoid critical decisions until high-risk bias is resolved.");
-  }
-
-  if (parsedData.rowCount > 500) {
-    decisions.push("Dataset is large — trends are likely reliable.");
-  }
-
-  return decisions;
-};
-
-  // 🚀 REAL AI FUNCTION
-  const fetchAIInsights = async () => {
-    if (!user || !parsedData) return;
-
-    setAiLoading(true);
-
+const DashboardWorkspace = ({userId}: {userId:string}) => {
+  const storage = useMemo(() => workspaceStorage(userId), [userId]);
+  const [dataset, setDataset] = useState<ParsedCSV|null>(null);
+  const [loading, setLoading] = useState(false);
+  const [aiLoading,setAiLoading] = useState(false);
+  const [aiInsights,setAiInsights] = useState("");
+  const [category,setCategory] = useState("");
+  const [metric,setMetric] = useState("");
+  const generation=useRef(0);
+  const alerts=useMemo(() => dataset ? detectBiases(dataset) : [], [dataset]);
+  const profiles=useMemo(() => dataset ? profileColumns(dataset) : [], [dataset]);
+  useEffect(() => {
     try {
-      const prompt = `
-Analyze this dataset:
-
-Rows: ${parsedData.rowCount}
-Columns: ${parsedData.colCount}
-Numeric Columns: ${parsedData.numericColumns.join(", ")}
-
-Bias Alerts: ${biasAlerts.map((b) => b.title).join(", ")}
-
-Give 3 short insights about trends, risks, and decisions.
-`;
-
-      const resp = await aiRequest("chat", {
-          messages: [{ role: "user", content: prompt }],
-        }, user.id);
-
-      const data = (await resp.json().catch(() => ({}))) as { content?: string; error?: string };
-      if (!resp.ok) {
-        console.error(data.error || `AI request failed (${resp.status})`);
-        return;
-      }
-
-      const text = data?.content || "";
-      const parsed = JSON.parse(text) as { analytics?: string };
-      const lines = (parsed.analytics || "").split("\n").filter(Boolean);
-
-      setAiInsights(lines);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setAiLoading(false);
-    }
-  };
-
-  // 🔥 TRIGGER AI AFTER DATA LOAD
-  useEffect(() => {
-    if (parsedData) {
-      fetchAIInsights();
-    }
-  }, [parsedData]);
-
-  // 🔁 RESTORE
-  useEffect(() => {
-    const restore = storage.getItem("restoreDashboard");
-
-    if (restore) {
-      const data = JSON.parse(restore);
-      setParsedData(data.parsedData);
-      setBiasAlerts(data.biasAlerts || []);
+      const restore=storage.getItem("restoreDashboard");
+      const saved=restore ? JSON.parse(restore).parsedData : JSON.parse(storage.getItem("csvData") || "null");
+      if (saved?.rowCount && Array.isArray(saved.rows) && Array.isArray(saved.headers) && Array.isArray(saved.numericColumns) && Array.isArray(saved.categoricalColumns)) setDataset(saved);
       storage.removeItem("restoreDashboard");
-      return;
-    }
-    const savedData = storage.getItem("csvData");
-    const savedAlerts = storage.getItem("biasAlerts");
-
-    if (savedData) setParsedData(JSON.parse(savedData));
-    if (savedAlerts) setBiasAlerts(JSON.parse(savedAlerts));
-  }, []);
-
-  const computeDecisionScore = (alerts: BiasAlert[]) => {
-    if (alerts.length === 0) return 100;
-    const penalty = alerts.reduce((sum, a) => {
-      if (a.severity === "high") return sum + 20;
-      if (a.severity === "medium") return sum + 10;
-      return sum + 5;
-    }, 0);
-    return Math.max(0, Math.min(100, 100 - penalty));
-  };
-
-  const handleFile = useCallback(async (file: File) => {
-    setIsLoading(true);
+    } catch { toast.warning("Saved workspace could not be restored."); }
+    return () => { generation.current++; };
+  },[storage]);
+  useEffect(() => {
+    setMetric(dataset?.numericColumns[0] || "");
+    setCategory(dataset?.categoricalColumns[0] || "");
+    setAiInsights("");
+  },[dataset]);
+  const handleFile=async(file:File) => {
+    setLoading(true);
     try {
-      let rawText = "";
-
-      try {
-        rawText = await parseFile(file);
-      } catch (err) {
-        toast.error("PDF parsing not supported properly yet. Try CSV or Excel.");
-        return;
-      }
-
-      // convert to CSV-like format
-      const blob = new Blob([rawText], { type: "text/csv" });
-      const newFile = new File([blob], "converted.csv");
-
-      const data = await parseCSVFile(newFile);
-
-      // 🔥 SMART CHECK
-      if (data.rows.length === 0) {
-        const ext = file.name.split(".").pop()?.toLowerCase();
-
-        // ❌ If CSV → real error
-        if (ext === "csv" || ext === "xlsx" || ext === "xls") {
-          toast.error("CSV/Excel file is empty or invalid.");
-          return;
-        }
-
-        // ⚠️ If PDF/Word → soft warning (don't stop app)
-        toast.warning(
-          "File loaded, but data structure is unclear. Try using CSV/Excel for best results."
-        );
-
-        // 👇 allow minimal fallback instead of stopping
-      }
-
-
-      setParsedData(data);
-      const alerts = detectBiases(data);
-      setBiasAlerts(alerts);
-      storage.setItem("csvData", JSON.stringify(data));
-      storage.setItem("biasAlerts", JSON.stringify(alerts));
-
-      toast.success(
-        `Loaded ${data.rowCount} rows × ${data.colCount} columns`
-      );
-
-      if (alerts.length > 0) {
-        toast.warning(
-          `${alerts.length} potential bias${
-            alerts.length > 1 ? "es" : ""
-          } detected`
-        );
-      }
-    } catch {
-      toast.error("Failed to parse CSV file.");
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  if (!parsedData) {
-    const handleSampleData = async () => {
-      setIsLoading(true);
-      try {
-        const sampleCSV = `Name,Gender,Salary,Department
-Alice,Female,50000,HR
-Bob,Male,70000,Engineering
-Charlie,Male,65000,Engineering
-Diana,Female,52000,HR
-Eve,Female,48000,Marketing
-Frank,Male,72000,Engineering`;
-
-        const blob = new Blob([sampleCSV], { type: "text/csv" });
-        const file = new File([blob], "sample.csv");
-
-        await handleFile(file);
-      } catch {
-        toast.error("Failed to load sample data");
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    return (
-      <div className="p-4 sm:p-6 space-y-6">
-        <BiasBreakdown />
-
-        <div className="border border-dashed rounded-2xl p-8 text-center space-y-5">
-          <h2 className="text-xl font-semibold">
-            Start analyzing your data
-          </h2>
-
-          <Button onClick={handleSampleData}>
-            🚀 Try Sample Data
-          </Button>
-        </div>
-
-        <FileUploadZone onFileSelect={handleFile} isLoading={isLoading} />
+      const next=await parseDatasetFile(file);
+      generation.current++;
+      setDataset(next);
+      try { storage.setItem("csvData",JSON.stringify(next)); } catch { toast.warning("Browser storage is full; analysis is available for this session."); }
+      toast.success(`Loaded ${next.rowCount} rows × ${next.colCount} columns`);
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not read file."); }
+    finally {setLoading(false);}
+  };
+  const sample=()=> {
+    const rows=Array.from({length:60},(_,i)=>`${i+1},${i<45?"North":i<55?"South":"West"},${i%9===0?"":30+(i*13)%70},${i===59?900:100+(i*17)%75}`);
+    void handleFile(new File(["record_id,region,orders,revenue\n"+rows.join("\n")],"synthetic-demo.csv",{type:"text/csv"}));
+  };
+  const save=()=> {
+    if (!dataset) return;
+    try {
+      const existing=JSON.parse(storage.getItem("dashboardHistory") || "[]");
+      storage.setItem("dashboardHistory",JSON.stringify([{id:Date.now(),type:"dashboard",title:dataset.fileName,created_at:new Date().toISOString(),parsedData:dataset,biasAlerts:alerts},...existing].slice(0,15)));
+      toast.success("Analysis saved on this device.");
+    } catch {toast.error("Could not save: browser storage may be full.");}
+  };
+  const askAI=async()=> {
+    if (!dataset) return;
+    const request=++generation.current;
+    setAiLoading(true);setAiInsights("");
+    try {
+      const summary={rows:dataset.rowCount,columns:dataset.colCount,profiles:profiles.slice(0,12),findings:alerts.slice(0,12)};
+      const prompt="Review these aggregate statistics, not individual records. Identify supported findings, limitations, and next validation steps. Do not infer causality or prove bias. "+JSON.stringify(summary).slice(0,6500);
+      const response=await aiRequest("chat",{messages:[{role:"user",content:prompt}]},userId);
+      const result=await response.json();
+      if (!response.ok) throw new Error(result.error || "AI is unavailable.");
+      const answer=JSON.parse(result.content).analytics;
+      if (request===generation.current) setAiInsights(answer);
+    } catch(e) { if(request===generation.current) toast.error(e instanceof Error ? e.message : "AI is unavailable.");}
+    finally {if(request===generation.current)setAiLoading(false);}
+  };
+  if (!dataset) return <div className="p-4 sm:p-6 space-y-6">
+    <div><h1 className="font-display font-extrabold text-2xl">Decision workspace</h1>
+    <p className="text-sm text-muted-foreground mt-1">Explore structured data, inspect potential risks and document better decisions.</p></div>
+    <FileUploadZone onFileSelect={handleFile} isLoading={loading}/>
+    <div className="bg-card border rounded-xl p-5 flex flex-wrap gap-4 items-center justify-between">
+      <div><h2 className="font-semibold text-sm">Explore a synthetic dataset</h2><p className="text-xs text-muted-foreground">60 fictional records with missing values, category imbalance and an unusual revenue observation.</p></div>
+      <Button variant="outline" disabled={loading} onClick={sample}><Database size={14} className="mr-2"/> Load demo data</Button>
+    </div><BiasBreakdown/>
+  </div>;
+  const kpis=computeKPIs(dataset);
+  let rowKey="__row";while(dataset.headers.includes(rowKey))rowKey+="_";
+  const xKey=category || rowKey;
+  const chartRows=dataset.rows.slice(0,500).map((r,i)=>({...r,[rowKey]:i+1}));
+  const pie=computePieData(dataset,category);
+  return <div className="p-4 sm:p-6 space-y-5">
+    <div className="flex flex-wrap gap-3 items-center justify-between">
+      <div className="min-w-0"><h1 className="font-display font-extrabold text-xl">Decision workspace</h1>
+        <p className="text-xs text-muted-foreground break-all">{dataset.fileName} · {dataset.rowCount} rows · {dataset.colCount} columns{dataset.fileName==="synthetic-demo.csv"?" · Synthetic demo":""}</p></div>
+      <div className="flex flex-wrap gap-2">
+        <ExportButtons parsedData={dataset} biasAlerts={alerts} kpis={kpis}/>
+        <Button size="sm" variant="outline" onClick={save}><Save size={14} className="mr-1.5"/> Save</Button>
+        <Button size="sm" variant="outline" disabled={aiLoading} onClick={()=>{generation.current++;setDataset(null);try{storage.removeItem("csvData");storage.removeItem("biasAlerts");}catch{/* storage unavailable */}}}><Upload size={14} className="mr-1.5"/> New upload</Button>
       </div>
-    );
-  }
-
-  const kpis = computeKPIs(parsedData);
-  const pieData = computePieData(parsedData);
-  const xKey = parsedData.categoricalColumns[0] || parsedData.headers[0];
-  const yKeys = parsedData.numericColumns;
-  const decisionScore = computeDecisionScore(biasAlerts);
-  const insights = generateInsights();
-  const decisions = generateDecisions();
-
-  return (
-    <div className="p-4 sm:p-6 space-y-4 sm:space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display font-extrabold text-lg sm:text-xl">
-            Dashboard
-          </h1>
-          <p className="text-[11px] text-muted-foreground mt-0.5">
-            {parsedData.fileName} · {parsedData.rowCount} rows · {parsedData.colCount} columns
-          </p>
-        </div>
-
-        {/* <div className="bg-card border border-border rounded-xl p-5">
-          <h3 className="font-bold text-sm mb-3">💬 Chat with your Data</h3>
-
-          <div className="flex gap-2">
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Ask something about your data..."
-              className="flex-1 px-3 py-2 text-xs rounded-md border bg-background"
-            />
-
-            <Button onClick={askAI} disabled={chatLoading}>
-              {chatLoading ? "..." : "Ask"}
-            </Button>
-          </div>
-
-          {answer && (
-            <div className="mt-3 text-xs bg-muted/40 p-3 rounded">
-              {answer}
-            </div>
-          )}
-        </div> */}
-
-        <div className="flex gap-2 flex-wrap">
-
-          {/* ✅ EXPORT BACK */}
-          <ExportButtons
-            parsedData={parsedData}
-            biasAlerts={biasAlerts}
-            kpis={kpis}
-          />
-
-          {/* ✅ NEW UPLOAD BACK */}
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-xs"
-            onClick={() => {
-              setParsedData(null);
-              setBiasAlerts([]);
-              storage.removeItem("csvData");
-              storage.removeItem("biasAlerts");
-            }}
-          >
-            <Upload size={14} className="mr-1.5" />
-            New Upload
-          </Button>
-
-          <Button
-            size="sm"
-            onClick={() => {
-              console.log("clicked");
-              generateReport();
-            }}
-          >
-            📄 Report
-          </Button>
-
-          {/* ✅ SAVE (your current logic) */}
-          <Button
-            size="sm"
-            onClick={() => {
-              const existing = JSON.parse(
-                storage.getItem("dashboardHistory") || "[]"
-              );
-
-              storage.setItem(
-                "dashboardHistory",
-                JSON.stringify([
-                  {
-                    id: Date.now(),
-                    type: "dashboard",
-                    title: parsedData.fileName || "Dataset",
-                    created_at: new Date().toISOString(),
-                    parsedData,
-                    biasAlerts,
-                  },
-                  ...existing,
-                ])
-              );
-            }}
-          >
-            💾 Save
-          </Button>
-        </div>
-      </div>
-
-      <DecisionScore score={decisionScore} />
-
-      {/* 🧠 AI INSIGHTS */}
-      <div className="bg-card border rounded-xl p-5">
-        <h3 className="font-bold text-sm mb-3">🧠 AI Insights</h3>
-
-        {aiLoading ? (
-          <p className="text-xs text-muted-foreground">
-            Analyzing data...
-          </p>
-        ) : aiInsights.length > 0 ? (
-          aiInsights.map((text, i) => (
-            <div key={i} className="text-xs p-2 bg-muted rounded">
-              {text}
-            </div>
-          ))
-        ) : (
-          insights.map((text, i) => (
-            <div key={i} className="text-xs p-2 bg-muted rounded">
-              {text}
-            </div>
-          ))
-        )}
-      </div>
-
-      <div className="bg-card border border-border rounded-xl p-5">
-        <h3 className="font-bold text-sm mb-3">⚡ Decision Suggestions</h3>
-
-        <div className="space-y-2">
-          {decisions.map((text, i) => (
-            <div key={i} className="text-xs bg-muted/40 p-2 rounded">
-              {text}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {biasAlerts.length > 0 && <BiasAlerts alerts={biasAlerts} />}
-      {kpis.length > 0 && <KPICards kpis={kpis} />}
-
-      <MainChart data={parsedData.rows} xKey={xKey} yKeys={yKeys} />
-
-      <PieBreakdown data={pieData} title="Breakdown" />
-
-      <DataTable headers={parsedData.headers} rows={parsedData.rows} />
     </div>
-  );
+    <KPICards kpis={kpis}/>
+    <div className="bg-card border rounded-xl p-4 flex gap-3"><Info size={18} className="shrink-0 text-primary"/><div>
+      <h2 className="font-semibold text-sm">Review before deciding</h2><p className="text-xs text-muted-foreground mt-1">Screening found {alerts.length} statistical risk indicators ({alerts.filter(a=>a.severity==="high").length} high priority). These rules do not prove cognitive bias, causation, fairness, or representativeness. Validate the sampling process and domain context.</p>
+    </div></div>
+    <BiasAlerts key={dataset.fileName+dataset.rowCount} alerts={alerts}/>
+    <div className="grid lg:grid-cols-3 gap-4">
+      <div className="lg:col-span-2 min-w-0 space-y-3"><div className="flex flex-wrap gap-2 items-center">
+        <label className="text-xs">Metric <select className="ml-2 bg-background border rounded p-2 max-w-48" value={metric} onChange={e=>setMetric(e.target.value)}>{dataset.numericColumns.map(c=><option key={c}>{c}</option>)}</select></label>
+        <label className="text-xs">Category <select className="ml-2 bg-background border rounded p-2 max-w-48" value={category} onChange={e=>setCategory(e.target.value)}><option value="">Row index</option>{dataset.categoricalColumns.map(c=><option key={c}>{c}</option>)}</select></label>
+      </div>{metric?<><MainChart data={chartRows} xKey={xKey} yKeys={[metric]}/><p className="text-xs text-muted-foreground">First {chartRows.length} of {dataset.rowCount} rows in original file order; line or area charts do not establish a time trend.</p></>:<div className="bg-card border rounded-xl p-6 text-sm text-muted-foreground">No entirely numeric columns. Inspect category counts and column profiles below.</div>}</div>
+      {pie.length>0 && <PieBreakdown data={pie} title={`Record counts · ${category}`}/>}
+    </div>
+    <section className="bg-card border rounded-xl p-4"><h2 className="font-semibold text-sm mb-3">Column profiles</h2>
+      <div className="overflow-x-auto"><table className="w-full text-xs text-left whitespace-nowrap"><thead><tr className="text-muted-foreground border-b">{["Column","Valid","Missing","Distinct","Mean","Median","Min","Max","Sample SD"].map(h=><th className="p-2" key={h}>{h}</th>)}</tr></thead>
+      <tbody>{profiles.map(p=><tr key={p.column} className="border-b">{[p.column,p.valid,p.missing,p.distinct,formatNumber(p.mean),formatNumber(p.median),formatNumber(p.min),formatNumber(p.max),formatNumber(p.stddev)].map((v,i)=><td className="p-2" key={i}>{v}</td>)}</tr>)}</tbody></table></div>
+      <p className="text-xs text-muted-foreground mt-3">Numeric metrics exclude blanks; identifiers and mixed-type columns are treated as text.</p>
+    </section>
+    <section className="bg-card border rounded-xl p-4 space-y-3"><h2 className="font-semibold text-sm">Decision checklist</h2>
+      <ul className="list-disc pl-5 text-xs text-muted-foreground space-y-2"><li>Define the decision, population, outcome and time period.</li>{[...new Set(alerts.map(a=>improvementByType[a.type]))].map(a=><li key={a}>{a}</li>)}<li>Document alternative explanations and what evidence could change the decision.</li></ul>
+      <div className="border-t pt-3"><Button size="sm" disabled={aiLoading} onClick={askAI}><Sparkles size={14} className="mr-2"/>{aiLoading?"Reviewing…":"Request AI review"}</Button>
+        <p className="text-xs text-muted-foreground mt-2">Optional: sends up to 12 column profiles and findings (including column names) to Gemini; no individual rows. Do not send confidential information. AI output may be wrong.</p>
+        {aiInsights && <p className="bg-muted rounded p-3 text-xs whitespace-pre-wrap mt-3">{aiInsights}</p>}
+      </div>
+    </section>
+    <DataTable headers={dataset.headers} rows={dataset.rows}/>
+  </div>;
 };
-
-
-
-export default Dashboard;
+export default function Dashboard(){
+  const {user}=useAuth();
+  return user ? <DashboardWorkspace key={user.id} userId={user.id}/> : null;
+}

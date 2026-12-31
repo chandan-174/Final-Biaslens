@@ -27,7 +27,7 @@ export default function DecisionScore({ score, hint }: Props) {
       <div className="flex items-center justify-between">
         {/* TEXT */}
         <div>
-          <p className="text-sm text-muted-foreground">Decision Score</p>
+          <p className="text-sm text-muted-foreground">Unflagged share (%)</p>
           <h2 className={`text-3xl font-bold ${getColor(score)}`}>
             {score}
           </h2>

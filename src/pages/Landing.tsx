@@ -5,7 +5,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import DashboardPreview from "@/pages/DashboardPreview";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import blogs from "@/data/blogs";
 import { supabase } from "@/lib/supabase";
 
 export default function Landing() {
@@ -57,7 +56,7 @@ export default function Landing() {
 
             <NavItem to="/">Home</NavItem>
             <NavItem to="#features">Features</NavItem>
-            <NavItem to="#pricing">Pricing</NavItem>
+            <NavItem to="#how-it-works">How it works</NavItem>
 
             <ThemeToggle compact />
 
@@ -93,8 +92,8 @@ export default function Landing() {
             <div className="flex flex-col items-center gap-6 py-6">
 
               <NavItem to="/" onClick={() => setOpen(false)}>Home</NavItem>
-              <NavItem to="/features" onClick={() => setOpen(false)}>Features</NavItem>
-              <NavItem to="/pricing" onClick={() => setOpen(false)}>Pricing</NavItem>
+              <NavItem to="#features" onClick={() => setOpen(false)}>Features</NavItem>
+              <NavItem to="#how-it-works" onClick={() => setOpen(false)}>How it works</NavItem>
 
               <Link to="/login" onClick={() => setOpen(false)}>Login</Link>
 
@@ -130,8 +129,7 @@ export default function Landing() {
           </h1>
 
           <p className="mt-6 text-lg text-muted-foreground max-w-lg">
-            Transform raw datasets into meaningful insights, detect hidden biases,
-            and make smarter academic and business decisions.
+            Explore structured data, identify statistical risk indicators, and review potential cognitive biases before making academic or business decisions.
           </p>
 
           <div className="mt-8 flex gap-4">
@@ -141,21 +139,14 @@ export default function Landing() {
               </button>
             </Link>
 
-            <button className="px-6 py-3 rounded-xl border border-border hover:bg-accent transition">
-              Watch Demo
-            </button>
+            <a href="#preview" className="px-6 py-3 rounded-xl border border-border hover:bg-accent transition">View sample</a>
           </div>
 
-          {/* STATS */}
-          <div className="mt-10 flex gap-10 text-sm text-muted-foreground">
-            <div><div className="text-xl font-bold text-foreground">10K+</div>Users</div>
-            <div><div className="text-xl font-bold text-foreground">500+</div>Datasets</div>
-            <div><div className="text-xl font-bold text-foreground">99%</div>Accuracy</div>
-          </div>
+          <p className="mt-8 text-sm text-muted-foreground">IIT Patna academic project · Local analysis · Optional AI assistance</p>
         </motion.div>
 
         {/* RIGHT */}
-        <motion.div
+        <motion.div id="preview"
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
         >
@@ -189,10 +180,10 @@ export default function Landing() {
           {[
             {
               title: "Data Visualization",
-              desc: "Interactive charts, KPIs, and real-time insights.",
+              desc: "Interactive charts, counts, and column profiles.",
               icon: "📊",
-              preview: "Live charts update instantly with incoming data.",
-              mini: "📈 Growth: +32%",
+              preview: "Explore values from an uploaded dataset.",
+              mini: "Select a numeric series",
             },
             {
               title: "Bias Detection",
@@ -203,23 +194,23 @@ export default function Landing() {
             },
             {
               title: "Smart Recommendations",
-              desc: "AI suggests improvements.",
+              desc: "Review evidence-based mitigation steps.",
               icon: "💡",
-              preview: "AI suggests cleaning missing values.",
+              preview: "Examine the causes of missingness before changing data.",
               mini: "💡 Normalize data",
             },
             {
               title: "AI Assistant",
-              desc: "Chat with your data.",
+              desc: "Optional Gemini decision support.",
               icon: "🤖",
-              preview: "Ask questions like ChatGPT.",
+              preview: "Share a question or aggregate dataset profile with Gemini.",
               mini: "You: Why skew?",
             },
             {
               title: "Fast CSV Upload",
-              desc: "Upload instantly.",
+              desc: "Upload CSV and Excel.",
               icon: "⚡",
-              preview: "Drag & drop CSV for instant analysis.",
+              preview: "Drag and drop a file for local analysis.",
               mini: "Upload: success.csv",
             },
             {
@@ -244,72 +235,16 @@ export default function Landing() {
   </div>
 </section>
 
-      {/* CTA */}
-      <section id="pricing" className="mx-auto max-w-7xl px-6 py-24 text-center">
-
-        <h2 className="text-4xl font-bold mb-12">
-          Simple, Transparent Pricing
-        </h2>
-
-        <div className="grid md:grid-cols-3 gap-8">
-
+      <section id="how-it-works" className="mx-auto max-w-7xl px-6 py-20">
+        <h2 className="text-3xl font-bold text-center mb-8">From evidence to decisions</h2>
+        <div className="grid md:grid-cols-3 gap-4">
           {[
-            {
-              name: "Starter",
-              price: "Free",
-              features: [
-                "Basic data analysis",
-                "Limited uploads",
-                "Community support",
-              ],
-            },
-            {
-              name: "Pro",
-              price: "₹499/mo",
-              highlight: true,
-              features: [
-                "Advanced analytics",
-                "Bias detection",
-                "AI recommendations",
-                "Priority support",
-              ],
-            },
-            {
-              name: "Enterprise",
-              price: "Custom",
-              features: [
-                "Unlimited data",
-                "Team access",
-                "Custom integrations",
-                "Dedicated support",
-              ],
-            },
-            
-          ].map((plan, i) => (
-            <motion.div
-              key={i}
-              whileHover={{ scale: 1.05 }}
-              className={`p-8 rounded-2xl border ${plan.highlight
-                  ? "border-blue-500 bg-blue-500/10 shadow-xl"
-                  : "border-border bg-card/60"
-                } backdrop-blur-xl`}
-            >
-              <h3 className="text-xl font-semibold">{plan.name}</h3>
-              <p className="text-3xl font-bold mt-4">{plan.price}</p>
-
-              <ul className="mt-6 space-y-2 text-sm text-muted-foreground">
-                {plan.features.map((f, idx) => (
-                  <li key={idx}>✔ {f}</li>
-                ))}
-              </ul>
-
-              <button className="mt-6 w-full px-4 py-2 rounded-lg bg-primary text-primary-foreground hover:scale-105 transition">
-                Get Started
-              </button>
-            </motion.div>
-          ))}
-
+            ["Upload","Start with CSV or Excel data, or review a document."],
+            ["Investigate","Inspect real summaries, missing values, category counts and review prompts."],
+            ["Decide","Validate the context, request optional Gemini assistance and export a report."],
+          ].map(([title,desc])=><div key={title} className="border rounded-xl bg-card p-6"><h3 className="font-semibold">{title}</h3><p className="text-sm text-muted-foreground mt-2">{desc}</p></div>)}
         </div>
+        <p className="text-sm text-muted-foreground text-center mt-6">An academic decision-support tool, not a certified bias detector. AI calls depend on provider availability and quotas.</p>
       </section>
 
       {/* 📝 BLOG SECTION */}
@@ -321,6 +256,7 @@ export default function Landing() {
         </h2>
 
         <div className="grid md:grid-cols-3 gap-8">
+          {blogs.length === 0 && <p className="text-sm text-muted-foreground col-span-full text-center">No published articles yet.</p>}
           {blogs.map((post) => (
             <div
               key={post.id}
@@ -349,7 +285,7 @@ export default function Landing() {
           Meet Our Team
         </h2>
 
-        <div className="grid md:grid-cols-5 gap-8">
+        <div className="grid md:grid-cols-4 gap-8">
 
           {[
             "Chandan Sharma",
@@ -389,7 +325,7 @@ export default function Landing() {
           <div>
             <h3 className="text-lg font-semibold mb-3">BiasLens</h3>
             <p className="text-muted-foreground">
-              AI-powered platform for smarter decisions and bias-free insights.
+              Academic decision support for evidence review and potential bias awareness.
             </p>
           </div>
 
@@ -398,35 +334,18 @@ export default function Landing() {
             <h4 className="font-semibold mb-3">Product</h4>
             <ul className="space-y-2 text-muted-foreground">
               <li><a href="#features">Features</a></li>
-              <li><a href="#pricing">Pricing</a></li>
+              <li><a href="#how-it-works">How it works</a></li>
               <li><a href="#blog">Blog</a></li>
             </ul>
           </div>
 
-          {/* COMPANY */}
-          <div>
-            <h4 className="font-semibold mb-3">Company</h4>
-            <ul className="space-y-2 text-muted-foreground">
-              <li><a href="#">About</a></li>
-              <li><a href="#">Careers</a></li>
-              <li><a href="#">Contact</a></li>
-            </ul>
-          </div>
-
-          {/* SOCIAL */}
-          <div>
-            <h4 className="font-semibold mb-3">Follow Us</h4>
-            <div className="flex gap-4 text-muted-foreground">
-              <span className="hover:text-foreground cursor-pointer">🐦</span>
-              <span className="hover:text-foreground cursor-pointer">💼</span>
-              <span className="hover:text-foreground cursor-pointer">📸</span>
-            </div>
-          </div>
+          <div><h4 className="font-semibold mb-3">Project</h4><a href="https://github.com/chandan-174/Final-Biaslens" className="text-muted-foreground hover:underline" target="_blank" rel="noreferrer">GitHub repository</a></div>
+          <div><h4 className="font-semibold mb-3">Workspace</h4><Link to="/login" className="text-muted-foreground hover:underline">Sign in</Link></div>
 
         </div>
 
         <div className="border-t border-border py-4 text-center text-xs text-muted-foreground">
-          © 2026 BiasLens. Built with team ❤️
+          © {new Date().getFullYear()} BiasLens · Academic project
         </div>
       </footer>
     </div>

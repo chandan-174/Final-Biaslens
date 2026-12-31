@@ -118,7 +118,8 @@ export function createAiHandler(kind, { generate, env = process.env, fetchImpl =
     try {
       const result = validateOutput(kind, await generate(kind, input));
       return reply(res, 200, { content: JSON.stringify(result) });
-    } catch {
+    } catch (error) {
+      if (error?.code === "AI_NOT_CONFIGURED") return reply(res, 503, { error: "Gemini is not configured for this deployment. Local analysis remains available." });
       // Do not log or return provider errors, prompts, authorization headers or API keys.
       return reply(res, 502, { error: "AI service unavailable or returned an invalid response" });
     }

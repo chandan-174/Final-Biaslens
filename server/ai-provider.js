@@ -12,7 +12,7 @@ Do not invent sentences or rewrite the source text.`;
 
 export async function generateAi(kind, input) {
   const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new Error("AI not configured");
+  if (!key) throw Object.assign(new Error("AI not configured"), { code: "AI_NOT_CONFIGURED" });
   const model = new GoogleGenerativeAI(key).getGenerativeModel({
     model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
     systemInstruction: kind === "scan" ? scanInstruction : chatInstruction,

@@ -81,7 +81,9 @@ Do not submit sensitive data without permission. Dashboard workspace/history rem
 on-device; its browser storage keys are namespaced by user ID, not encrypted. Previous
 unscoped keys are deliberately not loaded or automatically attributed to an account.
 Clear site data on shared devices if necessary (this removes local saved analyses).
-Cross-device history, robust data analysis, and calibrated bias findings remain future work.
+Dashboard history remains device-local by design; chat and document history sync to the authenticated account. BiasLens now includes explicit dataset validation (CSV/Excel first worksheet, 5 MB, 10,000 rows, 80 columns), valid-only column profiles, row-count distribution, rule-based risk indicators and mitigation prompts. Charts display at most the first 500 rows; no inference of temporal trends is made from row order. CSV and paginated PDF exports are available. The public preview uses fixed synthetic data; there are no claimed user counts, accuracy metrics or paid plans.
+
+Document scanner supports TXT, text-bearing PDF (40 pages maximum) and DOCX, with a 24,000-character limit. Local English keyword rules can flag limited language patterns without an external AI request; this is distinct from optional Gemini review. OCR and calibrated fairness/cognitive-bias evaluation are not implemented. Scanner results are saved to the authenticated account. Dashboard AI review is opt-in and sends only limited aggregate profiles and findings, never individual rows. Gemini chat and AI scanning require a configured server-only key; if missing, the API responds with an explicit unavailable message. No paid subscription or provider is required for local analysis.
 
 ## Verification
 

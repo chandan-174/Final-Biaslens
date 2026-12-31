@@ -1,244 +1,76 @@
-import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { useEffect,useMemo,useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { workspaceStorage } from "@/lib/workspace-storage";
-import {
-  History,
-  Loader2,
-  Trash2,
-} from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import { Database, MessageSquare, FileText, Trash2 } from "lucide-react";
 
-type ItemType = "dashboard";
-type Filter = "all" | "dashboard";
-
-interface HistoryRow {
-  id: string;
-  type: ItemType;
-  title: string;
-  created_at: string;
-  biasCount: number;
-  meta: string;
+type Kind="dashboard"|"chat"|"scan";
+interface Item {id:string;kind:Kind;title:string;date:string;detail:string}
+interface Saved {id:number|string;title:string;created_at:string;parsedData:{rowCount:number};biasAlerts:unknown[]}
+function HistoryWorkspace({userId}:{userId:string}){
+  const storage=useMemo(()=>workspaceStorage(userId),[userId]);
+  const navigate=useNavigate();
+  const [items,setItems]=useState<Item[]>([]);
+  const [filter,setFilter]=useState<Kind|"all">("all");
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState("");
+  const [revision,setRevision]=useState(0);
+  const loadLocal=():Saved[]=>{
+    const raw=JSON.parse(storage.getItem("dashboardHistory")||"[]");
+    return Array.isArray(raw)?raw:[];
+  };
+  useEffect(()=>{
+    let active=true;setLoading(true);setError("");
+    (async()=>{
+      let local:Item[]=[];
+      try {local=loadLocal().map(d=>({id:String(d.id),kind:"dashboard",title:d.title,date:d.created_at,detail:`${d.parsedData?.rowCount??0} rows · This device`}));}
+      catch {if(active)setError("Some local history could not be read.");}
+      const [chats,scans]=await Promise.all([
+        supabase.from("chat_sessions").select("id,title,created_at").eq("user_id",userId).order("created_at",{ascending:false}).limit(100),
+        supabase.from("document_scans").select("id,title,created_at,bias_count").eq("user_id",userId).order("created_at",{ascending:false}).limit(100),
+      ]);
+      if(!active)return;
+      if(chats.error||scans.error)setError("Some account history could not be loaded.");
+      setItems([...local,...(chats.data??[]).map((d):Item=>({id:d.id,kind:"chat",title:d.title,date:d.created_at,detail:"Account history"})),
+        ...(scans.data??[]).map((d):Item=>({id:d.id,kind:"scan",title:d.title,date:d.created_at,detail:`${d.bias_count} potential findings · Account history`}))].sort((a,b)=>Date.parse(b.date)-Date.parse(a.date)));
+      setLoading(false);
+    })().catch(()=>{if(active){setError("History unavailable.");setLoading(false);}});
+    return()=>{active=false;};
+  // storage is stable for this account.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[userId,revision]);
+  const open=(item:Item)=>{
+    try {
+      if(item.kind==="dashboard"){
+        const found=loadLocal().find(d=>String(d.id)===item.id);
+        if(!found)throw Error("Analysis no longer available");
+        storage.setItem("restoreDashboard",JSON.stringify(found));navigate("/dashboard");
+      }else navigate(item.kind==="chat"?"/chat?session="+encodeURIComponent(item.id):"/scanner?scan="+encodeURIComponent(item.id));
+    }catch {toast.error("Could not open analysis.");}
+  };
+  const remove=async(item:Item)=>{
+    if(!window.confirm("Permanently delete this saved item?"))return;
+    try {
+      if(item.kind==="dashboard")storage.setItem("dashboardHistory",JSON.stringify(loadLocal().filter(d=>String(d.id)!==item.id)));
+      else{
+        const {error}=item.kind==="chat"?await supabase.from("chat_sessions").delete().eq("id",item.id).eq("user_id",userId):
+          await supabase.from("document_scans").delete().eq("id",item.id).eq("user_id",userId);
+        if(error)throw error;
+      }
+      setRevision(r=>r+1);toast.success("Saved item deleted.");
+    }catch{toast.error("Deletion failed.");}
+  };
+  const filtered=items.filter(item=>filter==="all"||item.kind===filter);
+  return <div className="p-4 sm:p-6 space-y-5">
+    <div><h1 className="font-display font-extrabold text-xl">Analysis history</h1><p className="text-xs text-muted-foreground mt-1">Dashboard analyses stay on this device. Up to 100 recent chats and scans per category sync to your account.</p></div>
+    <div className="flex flex-wrap gap-2">{(["all","dashboard","chat","scan"] as const).map(f=><Button key={f} size="sm" variant={f===filter?"default":"outline"} onClick={()=>setFilter(f)}>{f==="all"?"All":f==="dashboard"?"Datasets":f==="chat"?"Chats":"Scans"}</Button>)}</div>
+    {error&&<p className="text-warning text-xs">{error}</p>}
+    {loading?<p className="text-sm text-muted-foreground">Loading history…</p>:filtered.length===0?<div className="border border-dashed rounded-xl p-10 text-center text-sm text-muted-foreground">No saved items in this category.</div>:<div className="space-y-2">
+      {filtered.map(item=>{const Icon=item.kind==="dashboard"?Database:item.kind==="chat"?MessageSquare:FileText;return <div key={item.kind+item.id} className="bg-card border rounded-xl p-3 flex gap-3 items-center"><Icon size={18} className="text-primary shrink-0"/><button onClick={()=>open(item)} className="text-left min-w-0 flex-1"><div className="text-sm font-semibold truncate">{item.title}</div><div className="text-xs text-muted-foreground">{item.detail} · {new Date(item.date).toLocaleDateString()}</div></button><Button size="icon" variant="ghost" aria-label={"Delete "+item.title} onClick={()=>void remove(item)}><Trash2 size={15}/></Button></div>})}
+    </div>}
+  </div>;
 }
-
-const formatDate = (iso: string) => {
-  const d = new Date(iso);
-  const diff = Date.now() - d.getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
-};
-
-const HistoryPage = () => {
-  const { user } = useAuth();
-  const storage = workspaceStorage(user!.id);
-  const navigate = useNavigate();
-
-  const [items, setItems] = useState<HistoryRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<Filter>("all");
-  const [preview, setPreview] = useState<any | null>(null);
-
-  // 🔥 LOAD ONLY LOCAL DASHBOARD HISTORY
-  const load = () => {
-    setLoading(true);
-
-    const raw = JSON.parse(
-      storage.getItem("dashboardHistory") || "[]"
-    );
-
-    const dashboards: HistoryRow[] = raw.map((d: any) => ({
-      id: String(d.id),
-      type: "dashboard",
-      title: d.title || "Dashboard Analysis",
-      created_at: d.created_at || new Date().toISOString(),
-      biasCount: d.biasAlerts?.length ?? 0,
-      meta: `${d.parsedData?.rowCount ?? 0} rows`,
-    }));
-
-    const sorted = dashboards.sort(
-      (a, b) =>
-        new Date(b.created_at).getTime() -
-        new Date(a.created_at).getTime()
-    );
-
-    setItems(sorted);
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    load();
-  }, []);
-
-  // 🗑 DELETE
-  const handleDelete = (e: React.MouseEvent, item: HistoryRow) => {
-    e.stopPropagation();
-
-    const all = JSON.parse(
-      storage.getItem("dashboardHistory") || "[]"
-    );
-
-    const updated = all.filter(
-      (d: any) => d.id.toString() !== item.id
-    );
-
-    storage.setItem(
-      "dashboardHistory",
-      JSON.stringify(updated)
-    );
-
-    setItems((prev) => prev.filter((i) => i.id !== item.id));
-  };
-
-  // 🔁 OPEN DASHBOARD
-  const handleOpen = (item: HistoryRow) => {
-    const all = JSON.parse(
-      storage.getItem("dashboardHistory") || "[]"
-    );
-
-    const found = all.find(
-      (d: any) => d.id.toString() === item.id
-    );
-
-    if (found) {
-      storage.setItem(
-        "restoreDashboard",
-        JSON.stringify(found)
-      );
-      navigate("/dashboard");
-    }
-  };
-
-  const filtered =
-    filter === "all" ? items : items.filter((i) => i.type === filter);
-
-  const totalBiases = items.reduce(
-    (sum, s) => sum + s.biasCount,
-    0
-  );
-
-  return (
-    <div className="p-4 sm:p-6">
-      <div className="mb-6">
-        <h1 className="text-xl font-bold">Analysis History</h1>
-        <p className="text-sm text-muted-foreground">
-          {items.length} items · {totalBiases} biases detected
-        </p>
-      </div>
-
-      {/* FILTER */}
-      <div className="flex gap-2 mb-5">
-        {(["all", "dashboard"] as const).map((t) => (
-          <button
-            key={t}
-            onClick={() => setFilter(t)}
-            className={`px-3 py-1 rounded ${
-              filter === t ? "bg-primary text-white" : "bg-muted"
-            }`}
-          >
-            {t === "all" ? "All" : "Dashboards"}
-          </button>
-        ))}
-      </div>
-
-      {/* CONTENT */}
-      {loading ? (
-        <div className="flex justify-center">
-          <Loader2 className="animate-spin" />
-        </div>
-      ) : filtered.length === 0 ? (
-        <div className="text-center mt-20">
-          <History size={40} className="mx-auto opacity-30 mb-2" />
-          <p className="text-muted-foreground text-sm">
-            No history found
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {filtered.map((item) => (
-            <motion.div
-              key={item.id}
-              onClick={() => {
-                const all = JSON.parse(storage.getItem("dashboardHistory") || "[]");
-                const found = all.find((d: any) => d.id.toString() === item.id);
-                if (found) setPreview(found);
-              }}
-              className="border border-border rounded-lg p-4 cursor-pointer hover:bg-muted/40 transition"
-              whileHover={{ scale: 1.01 }}
-            >
-              <div className="flex justify-between items-center">
-                <div>
-                  <h3 className="font-semibold text-sm">
-                    {item.title}
-                  </h3>
-                  <p className="text-xs text-muted-foreground">
-                    {item.meta} · {formatDate(item.created_at)}
-                  </p>
-                </div>
-
-                <button
-                  onClick={(e) => handleDelete(e, item)}
-                  className="text-red-400 hover:text-red-600"
-                >
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            </motion.div>
-          ))}
-        </div>
-      )}
-      {preview && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center">
-          <div className="bg-card border border-border rounded-xl p-6 w-full max-w-md relative">
-
-            {/* CLOSE */}
-            <button
-              onClick={() => setPreview(null)}
-              className="absolute top-3 right-3 text-muted-foreground hover:text-white"
-            >
-              ✕
-            </button>
-
-            {/* CONTENT */}
-            <h2 className="text-lg font-bold mb-2">
-              {preview.title}
-            </h2>
-
-            <p className="text-sm text-muted-foreground mb-4">
-              {preview.parsedData?.rowCount || 0} rows ·{" "}
-              {preview.biasAlerts?.length || 0} biases detected
-            </p>
-
-            {/* TOP BIAS */}
-            {preview.biasAlerts?.length > 0 && (
-              <div className="mb-4 text-xs">
-                <span className="text-muted-foreground">Top Bias: </span>
-                <span className="font-semibold">
-                  {preview.biasAlerts[0].title}
-                </span>
-              </div>
-            )}
-
-            {/* ACTION */}
-            <button
-              onClick={() => {
-                storage.setItem("restoreDashboard", JSON.stringify(preview));
-                setPreview(null);
-                navigate("/dashboard");
-              }}
-              className="w-full bg-primary text-white py-2 rounded-lg"
-            >
-              Open Full Dashboard
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
-
-export default HistoryPage;
+export default function HistoryPage(){const {user}=useAuth();return user?<HistoryWorkspace key={user.id} userId={user.id}/>:null;}
