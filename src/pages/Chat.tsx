@@ -48,9 +48,7 @@ const asJsonObject = (value: Json | null | undefined): Record<string, Json> | nu
 
 const getErrorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-const BACKEND_URL =
-  (import.meta.env.VITE_BACKEND_URL as string | undefined) ||
-  (import.meta.env.PROD ? "" : "http://localhost:5000");
+import { aiRequest } from "@/lib/ai-api";
 
 const normalizeAIResponse = (value: unknown): ChatAIResponse => {
   if (!value || typeof value !== "object") return {};
@@ -146,8 +144,8 @@ const Chat = () => {
   };
 
   const handleSend = async () => {
-    if (!input.trim() || isLoading) return;
-    const currentInput = input;
+    if (!user || !input.trim() || isLoading) return;
+    const currentInput = input.trim().slice(0,8000);
     const userMsg: Message = { id: Date.now(), role: "user", text: currentInput };
     const loadingMsg: Message = { id: Date.now() + 1, role: "ai", text: "", loading: true };
 
@@ -166,23 +164,19 @@ const Chat = () => {
     }
 
     // Build conversation history for context
-    const history = messages
+    const history = messages.slice(-5)
       .filter(m => m.role === "user" || (m.role === "ai" && m.analytics))
       .map(m => ({
         role: m.role === "user" ? "user" as const : "assistant" as const,
-        content: m.role === "user" ? m.text : m.analytics || "",
+        content: (m.role === "user" ? m.text : m.analytics || "").slice(0,6000),
       }));
     history.push({ role: "user", content: currentInput });
 
     try {
-      const resp = await fetch(`${BACKEND_URL}/api/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history }),
-      });
+      const resp = await aiRequest("chat", { messages: history }, user.id);
       if (!resp.ok) {
-        const t = await resp.text();
-        throw new Error(t || `AI request failed (${resp.status})`);
+        const t = await resp.json().catch(()=>({}));
+        throw new Error(t.error || `AI request failed (${resp.status})`);
       }
       const data = (await resp.json()) as { content?: string };
 
@@ -246,10 +240,10 @@ const Chat = () => {
         <div>
           <h1 className="font-display font-extrabold text-lg sm:text-xl flex items-center gap-2">
             <Bot size={20} className="text-combined" />
-            AI Chat
+            AI Decision Assistant
           </h1>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            Decision intelligence assistant · Bias-aware analytics
+            Gemini-assisted review · Prompts and recent context go to Gemini and conversation history is saved to your account. Avoid confidential data.
           </p>
         </div>
         <div className="flex items-center gap-2 text-[10px]">
@@ -368,6 +362,7 @@ const Chat = () => {
         <div className="flex gap-2 max-w-3xl mx-auto">
           <Input
             value={input}
+            maxLength={8000}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleSend()}
             placeholder="Ask about your data or share a business decision..."

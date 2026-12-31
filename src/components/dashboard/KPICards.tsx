@@ -26,10 +26,10 @@ const KPICards = ({ kpis }: { kpis: KPI[] }) => (
             <span className="text-[9px] sm:text-[10px] text-muted-foreground uppercase tracking-wider truncate pr-2">
               {kpi.label}
             </span>
-            <Icon size={14} className={kpi.up ? "text-success" : "text-bias"} />
+            <Icon size={14} className="text-muted-foreground" />
           </div>
           <div className="font-display font-extrabold text-xl sm:text-2xl">{kpi.value}</div>
-          <div className={`text-[10px] sm:text-[11px] mt-1 ${kpi.up ? "text-success" : "text-bias"}`}>
+          <div className="text-[10px] sm:text-[11px] mt-1 text-muted-foreground">
             {kpi.change}
           </div>
         </motion.div>

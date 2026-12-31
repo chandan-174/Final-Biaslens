@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Upload, FileSpreadsheet } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
 interface FileUploadZoneProps {
@@ -13,7 +14,7 @@ const FileUploadZone = ({ onFileSelect, isLoading }: FileUploadZoneProps) => {
   const inputRef = useRef<HTMLInputElement>(null);
 
   // ✅ allowed extensions
-  const allowedExtensions = ["csv", "xlsx", "xls", "pdf", "docx"];
+  const allowedExtensions = ["csv", "xlsx"];
 
   const isValidFile = (file: File) => {
     const ext = file.name.split(".").pop()?.toLowerCase();
@@ -32,7 +33,7 @@ const FileUploadZone = ({ onFileSelect, isLoading }: FileUploadZoneProps) => {
       if (file && isValidFile(file)) {
         onFileSelect(file);
       } else {
-        alert("Unsupported file type");
+        toast.error("Choose CSV or XLSX");
       }
     },
     [onFileSelect, isLoading]
@@ -42,16 +43,17 @@ const FileUploadZone = ({ onFileSelect, isLoading }: FileUploadZoneProps) => {
     if (isLoading) return;
 
     const file = e.target.files?.[0];
+    e.target.value = "";
 
     if (file && isValidFile(file)) {
       onFileSelect(file);
     } else {
-      alert("Unsupported file type");
+      toast.error("Choose CSV or XLSX");
     }
   };
 
   return (
-    <div className="flex items-center justify-center min-h-[70vh] p-8">
+    <div className="flex items-center justify-center p-4">
       <motion.div
         className="text-center max-w-lg w-full"
         initial={{ opacity: 0, y: 20 }}
@@ -69,7 +71,7 @@ const FileUploadZone = ({ onFileSelect, isLoading }: FileUploadZoneProps) => {
               ? "border-analytics bg-analytics/5 glow-analytics"
               : "border-border hover:border-muted-foreground"
           }`}
-          onClick={() => (!isLoading ? inputRef.current?.click() : null)}
+          
         >
           <div className="w-16 h-16 rounded-2xl card-premium border border-border flex items-center justify-center mx-auto mb-6">
             {isLoading ? (
@@ -84,11 +86,11 @@ const FileUploadZone = ({ onFileSelect, isLoading }: FileUploadZoneProps) => {
           </h2>
 
           <p className="text-xs text-muted-foreground mb-6 leading-relaxed max-w-sm mx-auto">
-            Supports CSV, Excel, PDF, and Word files
+            CSV or XLSX (first worksheet), up to 5 MB, 10,000 rows and 80 columns. Analysis runs locally.
           </p>
 
           {!isLoading && (
-            <Button className="font-display text-xs">
+            <Button className="font-display text-xs" onClick={() => inputRef.current?.click()}>
               <Upload size={14} className="mr-2" /> Choose File
             </Button>
           )}
@@ -98,7 +100,7 @@ const FileUploadZone = ({ onFileSelect, isLoading }: FileUploadZoneProps) => {
         <input
           ref={inputRef}
           type="file"
-          accept=".csv,.xlsx,.xls,.pdf,.docx"
+          accept=".csv,.xlsx"
           className="hidden"
           onChange={handleChange}
         />

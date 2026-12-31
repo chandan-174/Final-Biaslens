@@ -33,7 +33,7 @@ interface MainChartProps {
 
 
 const MainChart = ({ data, xKey, yKeys }: MainChartProps) => {
-  const [chartType, setChartType] = useState<"area" | "bar" | "line">("area");
+  const [chartType, setChartType] = useState<"area" | "bar" | "line">("bar");
   const [isFullScreen, setIsFullScreen] = useState(false);
   const chartRef = useRef<HTMLDivElement>(null);
   const chartOnlyRef = useRef<HTMLDivElement>(null);
@@ -103,7 +103,7 @@ const MainChart = ({ data, xKey, yKeys }: MainChartProps) => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 gap-2">
         <div>
           <h3 className="font-display font-bold text-sm">
-            {visibleKeys.slice(0, 2).join(" vs ")}
+            {visibleKeys.join(", ")}
           </h3>
           <p className="text-[10px] text-muted-foreground">
             {data.length} data points · {visibleKeys.length} series
@@ -111,7 +111,7 @@ const MainChart = ({ data, xKey, yKeys }: MainChartProps) => {
         </div>
 
         {/* CONTROLS */}
-        <div className="flex gap-2 items-center">
+        <div className="flex flex-wrap gap-2 items-center">
           {/* Chart Toggle */}
           {(["area", "bar", "line"] as const).map((t) => (
             <button
@@ -181,7 +181,7 @@ const MainChart = ({ data, xKey, yKeys }: MainChartProps) => {
             <YAxis tick={{ fontSize: 10, fill: "hsl(224, 15%, 50%)" }} />
             <Tooltip contentStyle={tooltipStyle} />
             {visibleKeys.map((k, i) => (
-              <Line key={k} type="monotone" dataKey={k} stroke={CHART_COLORS[i]} strokeWidth={2} dot={{ r: 3 }} />
+              <Line key={k} type="linear" dataKey={k} stroke={CHART_COLORS[i]} strokeWidth={2} dot={{ r: 3 }} />
             ))}
             <Brush dataKey={xKey} height={20} stroke="hsl(217, 91%, 60%)" />
           </LineChart>
@@ -200,7 +200,7 @@ const MainChart = ({ data, xKey, yKeys }: MainChartProps) => {
               ))}
             </defs>
             {visibleKeys.map((k, i) => (
-              <Area key={k} type="monotone" dataKey={k} stroke={CHART_COLORS[i]} fill={`url(#grad-${i})`} strokeWidth={2} />
+              <Area key={k} type="linear" dataKey={k} stroke={CHART_COLORS[i]} fill={`url(#grad-${i})`} strokeWidth={2} />
             ))}
             <Brush dataKey={xKey} height={20} stroke="hsl(217, 91%, 60%)" />
           </AreaChart>
@@ -212,7 +212,7 @@ const MainChart = ({ data, xKey, yKeys }: MainChartProps) => {
       {/* FOOTER */}
       <p className="text-[10px] text-muted-foreground mt-3 flex items-start gap-1.5">
         <Zap size={11} className="text-combined mt-0.5 shrink-0" />
-        Showing {visibleKeys.join(", ")} across {data.length} rows grouped by {xKey}.
+        Showing {visibleKeys.join(", ")} across {data.length} rows in file order (labels: {xKey === "__row" ? "row index" : xKey}).
       </p>
     </div>
   );

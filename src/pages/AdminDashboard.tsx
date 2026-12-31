@@ -100,7 +100,7 @@ export default function AdminDashboard() {
                 )}
 
                 <input
-                  type="file"
+                  type="file" accept="image/jpeg,image/png,image/webp,image/gif"
                   onChange={(e) => setImage(e.target.files[0])}
                   className="w-full"
                 />
@@ -112,7 +112,11 @@ export default function AdminDashboard() {
 
                       // 🔁 If new image selected
                       if (image) {
-                        const fileName = `${Date.now()}-${image.name}`;
+                        if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(image.type) || image.size > 5 * 1024 * 1024) {
+          alert("Choose a JPEG, PNG, WebP or GIF image up to 5 MB.");
+          return;
+        }
+        const fileName = `${crypto.randomUUID()}-${image.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
 
                         const { error: uploadError } = await supabase.storage
                           .from("blogs")

@@ -1,26 +1,11 @@
 import { AlertTriangle, Info, ShieldAlert } from "lucide-react";
 import { useState } from "react";
-import type { BiasAlert } from "@/lib/bias-detector";
+import { improvementByType, type BiasAlert } from "@/lib/bias-detector";
 
 const severityConfig = {
   high: { icon: ShieldAlert, color: "text-bias", bg: "bg-bias/10", border: "border-bias/30" },
   medium: { icon: AlertTriangle, color: "text-warning", bg: "bg-warning/10", border: "border-warning/30" },
   low: { icon: Info, color: "text-muted-foreground", bg: "bg-muted/50", border: "border-border" },
-};
-
-const improvementByType: Record<BiasAlert["type"], string> = {
-  sampling:
-    "Increase sample size, validate representativeness, and report uncertainty (confidence intervals / sensitivity checks).",
-  survivorship:
-    "Quantify missingness, check if it is systematic, and consider imputation or exclusion with clear justification.",
-  outlier:
-    "Inspect outliers for data-entry errors; consider robust summaries (median/IQR) or winsorization where appropriate.",
-  confirmation:
-    "Stratify by category, re-weight samples, and explicitly analyze under-represented groups before concluding trends.",
-  anchoring:
-    "Use median/percentiles in addition to averages; consider transformations or segmented analysis for skewed variables.",
-  distribution:
-    "Audit preprocessing and rounding; confirm variance is expected for the domain and time window.",
 };
 
 const BiasAlerts = ({ alerts }: { alerts: BiasAlert[] }) => {
@@ -37,10 +22,10 @@ const BiasAlerts = ({ alerts }: { alerts: BiasAlert[] }) => {
         <div>
           <h3 className="font-display font-bold text-sm flex items-center gap-2">
             <ShieldAlert size={16} className="text-bias" />
-            Bias Findings
+            Statistical risk indicators
           </h3>
           <p className="text-[10px] text-muted-foreground mt-0.5">
-            {alerts.length} potential {alerts.length === 1 ? "bias" : "biases"} detected
+            {alerts.length} review indicators
             {highCount > 0 && ` · ${highCount} high severity`}
             {medCount > 0 && ` · ${medCount} medium`}
           </p>
@@ -49,8 +34,8 @@ const BiasAlerts = ({ alerts }: { alerts: BiasAlert[] }) => {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
         {alerts
-          .filter((alert, i) => !hiddenAlerts.includes(`${alert.type}-${i}`))
           .map((alert, i) => {
+            if (hiddenAlerts.includes(`${alert.type}-${i}`)) return null;
             const config = severityConfig[alert.severity];
             const Icon = config.icon;
 
@@ -108,7 +93,7 @@ const BiasAlerts = ({ alerts }: { alerts: BiasAlert[] }) => {
                     }
                     className="text-[10px] px-2 py-1 rounded bg-muted hover:bg-muted/80"
                   >
-                    Dismiss
+                    Hide for this view
                   </button>
 
                   <button
@@ -117,7 +102,7 @@ const BiasAlerts = ({ alerts }: { alerts: BiasAlert[] }) => {
                     }
                     className="text-[10px] px-2 py-1 rounded bg-primary/10 text-primary hover:bg-primary/20"
                   >
-                    Mark Reviewed
+                    Mark reviewed for this view
                   </button>
                 </div>
               </div>

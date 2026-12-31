@@ -21,9 +21,6 @@ import NotFound from "./pages/NotFound";
 import BlogDetail from "@/pages/BlogDetail";
 import BlogEditor from "./pages/BlogEditor";
 import AdminDashboard from "@/pages/AdminDashboard";
-import { useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import { useNavigate } from "react-router-dom";
 
 const queryClient = new QueryClient();
 
@@ -42,8 +39,8 @@ const App = () => (
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/reset-password" element={<ResetPassword />} />
               <Route path="/blog/:id" element={<BlogDetail />} />
-              <Route path="/editor" element={<BlogEditor />} />
-              <Route path="/admin" element={ <ProtectedRoute><AdminDashboard /></ProtectedRoute>}/>
+              <Route path="/editor" element={<ProtectedRoute adminOnly><BlogEditor /></ProtectedRoute>} />
+              <Route path="/admin" element={ <ProtectedRoute adminOnly><AdminDashboard /></ProtectedRoute>}/>
               <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/chat" element={<Chat />} />
