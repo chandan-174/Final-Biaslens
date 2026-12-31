@@ -41,6 +41,7 @@ const BiasBreakdown = () => {
   const { user } = useAuth();
   const [rows, setRows] = useState<BiasRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed,setFailed]=useState(false);
   const [stats, setStats] = useState({ total: 0, chats: 0, scans: 0, sources: 0 });
 
   useEffect(() => {
@@ -52,7 +53,7 @@ const BiasBreakdown = () => {
     }
     let cancelled = false;
     (async () => {
-      setLoading(true);
+      setLoading(true);setFailed(false);
       try {
         const [chatRes, scanRes] = await Promise.all([
           supabase
@@ -115,11 +116,12 @@ const BiasBreakdown = () => {
           sources: sorted.length,
         });
       } catch (e) {
-        console.error("Failed to load bias breakdown", e);
+        if(cancelled)return;
+        setFailed(true);
         setRows([]);
         setStats({ total: 0, chats: 0, scans: 0, sources: 0 });
       } finally {
-        setLoading(false);
+        if(!cancelled)setLoading(false);
       }
     })();
     return () => {
@@ -146,7 +148,7 @@ const BiasBreakdown = () => {
             Bias Type Breakdown
           </h2>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            Across all chats and document scans
+            From your recent chat and document history
           </p>
         </div>
         <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
@@ -182,10 +184,10 @@ const BiasBreakdown = () => {
         <div className="flex items-center justify-center py-12">
           <Loader2 size={18} className="animate-spin text-muted-foreground" />
         </div>
-      ) : rows.length === 0 ? (
+      ) : failed ? <p className="text-xs text-muted-foreground">History data could not be loaded. Try refreshing the page.</p> : rows.length === 0 ? (
         <div className="text-center py-10 border border-dashed border-border rounded-lg">
           <TrendingUp size={22} className="mx-auto text-muted-foreground/40 mb-2" />
-          <p className="text-xs text-muted-foreground">No biases detected yet</p>
+          <p className="text-xs text-muted-foreground">No saved bias indicators yet</p>
           <p className="text-[10px] text-muted-foreground/60 mt-1">
             Run a chat or scan a document to see your breakdown
           </p>

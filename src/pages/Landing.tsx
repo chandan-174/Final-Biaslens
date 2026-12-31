@@ -12,20 +12,24 @@ export default function Landing() {
   const [open, setOpen] = useState(false);
   const [activeCard, setActiveCard] = useState<number | null>(null);
   const [blogs, setBlogs] = useState([]);
+  const [blogState,setBlogState]=useState<"loading"|"error"|"ready">("loading");
+  const [blogRefresh,setBlogRefresh]=useState(0);
   const navigate = useNavigate();
 
   useEffect(() => {
-  const fetchBlogs = async () => {
-    const { data, error } = await supabase
-      .from("blogs")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (!error) setBlogs(data);
-  };
-
-  fetchBlogs();
-}, []);
+    let active=true;
+    setBlogState("loading");
+    const fetchBlogs=async()=>{
+      try{
+        const {data,error}=await supabase.from("blogs").select("id,title,description,image,created_at").order("created_at",{ascending:false}).limit(24);
+        if(!active)return;
+        if(error)throw error;
+        setBlogs(data??[]);setBlogState("ready");
+      }catch{if(active)setBlogState("error");}
+    };
+    void fetchBlogs();
+    return()=>{active=false;};
+  },[blogRefresh]);
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 20);
@@ -256,7 +260,9 @@ export default function Landing() {
         </h2>
 
         <div className="grid md:grid-cols-3 gap-8">
-          {blogs.length === 0 && <p className="text-sm text-muted-foreground col-span-full text-center">No published articles yet.</p>}
+          {blogState==="loading" && <p className="text-sm text-muted-foreground col-span-full text-center">Loading articles…</p>}
+          {blogState==="error" && <div className="col-span-full text-center text-sm text-muted-foreground">Articles could not be loaded. <button className="underline" onClick={()=>setBlogRefresh(n=>n+1)}>Retry</button></div>}
+          {blogState==="ready" && blogs.length === 0 && <p className="text-sm text-muted-foreground col-span-full text-center">No published articles yet.</p>}
           {blogs.map((post) => (
             <div
               key={post.id}

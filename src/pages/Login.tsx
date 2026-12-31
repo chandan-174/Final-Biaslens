@@ -114,8 +114,9 @@ const Login = () => {
               />
             </div>
 
+            <div className="text-right text-xs"><Link to="/forgot-password" className="text-primary hover:underline">Forgot password?</Link></div>
             <Button type="submit" className="w-full" disabled={loading}>
-              Log In
+              {loading ? "Signing in…" : "Log In"}
             </Button>
           </form>
         </div>
