@@ -9,17 +9,17 @@ interface FileUploadZoneProps {
   isLoading?: boolean;
 }
 
-const FileUploadZone = ({ onFileSelect, isLoading }: FileUploadZoneProps) => {
-  const [isDragging, setIsDragging] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  // ✅ allowed extensions
+// Supported structured files
   const allowedExtensions = ["csv", "xlsx"];
 
   const isValidFile = (file: File) => {
     const ext = file.name.split(".").pop()?.toLowerCase();
     return ext && allowedExtensions.includes(ext);
   };
+
+const FileUploadZone = ({ onFileSelect, isLoading }: FileUploadZoneProps) => {
+  const [isDragging, setIsDragging] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {

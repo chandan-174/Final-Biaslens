@@ -3,7 +3,7 @@ import { ArrowRight, Menu, X } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
 import { motion, AnimatePresence } from "framer-motion";
 import DashboardPreview from "@/pages/DashboardPreview";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode, type MouseEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 
@@ -359,8 +359,8 @@ export default function Landing() {
 }
 
 /* NAV ITEM */
-function NavItem({ to, children, onClick }: any) {
-  const handleClick = (e: any) => {
+function NavItem({ to, children, onClick }: {to:string;children:ReactNode;onClick?:()=>void}) {
+  const handleClick = (e: MouseEvent<HTMLAnchorElement>) => {
     if (to.startsWith("#")) {
       e.preventDefault();
       const el = document.querySelector(to);
@@ -383,7 +383,7 @@ function NavItem({ to, children, onClick }: any) {
   );
 }
 
-function FlipCard({ data, isActive, onClick }: any) {
+function FlipCard({ data, isActive, onClick }: {data:{title:string;desc:string;icon:string;preview:string;mini:string};isActive:boolean;onClick:()=>void}) {
   return (
     <div
       className="perspective cursor-pointer"
