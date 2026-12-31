@@ -1,17 +1,18 @@
+import Papa from "papaparse";
 import { MAX_COLUMNS, MAX_DATA_BYTES, MAX_ROWS, parseCSVFile, parseCSVText } from "./csv-parser";
 
 const extension = (file: File) => file.name.split(".").pop()?.toLowerCase();
 export async function parseDatasetFile(file: File) {
   if (file.size > MAX_DATA_BYTES) throw new Error("Maximum file size is 5 MB.");
   if (extension(file) === "csv") return parseCSVFile(file);
-  if (!["xlsx","xls"].includes(extension(file) || "")) throw new Error("Choose CSV or Excel. Use Document Scanner for text.");
-  const XLSX = await import("xlsx");
-  const workbook = XLSX.read(await file.arrayBuffer(), {sheetRows:MAX_ROWS+2, sheets:0, cellFormula:false, cellHTML:false});
-  const sheet = workbook.Sheets[workbook.SheetNames[0]];
-  if (!sheet || !sheet["!ref"]) throw new Error("The first worksheet is empty.");
-  const range = XLSX.utils.decode_range(sheet["!fullref"] || sheet["!ref"]);
-  if (range.e.r-range.s.r > MAX_ROWS || range.e.c-range.s.c+1 > MAX_COLUMNS) throw new Error("Limit: 10,000 rows and 80 columns.");
-  return parseCSVText(XLSX.utils.sheet_to_csv(sheet), file.name);
+  if (extension(file) !== "xlsx") throw new Error("Choose CSV or XLSX; convert legacy XLS files to XLSX first.");
+  const {readSheet}=await import("read-excel-file/browser");
+  const rows=await readSheet(file);
+  if (!rows.length) throw new Error("The first worksheet is empty.");
+  if (rows.length > MAX_ROWS+1 || rows.some(row=>row.length>MAX_COLUMNS)) throw new Error("Limit: 10,000 rows and 80 columns.");
+  const width=rows[0].length;
+  if(rows.some(row=>row.slice(width).some(cell=>cell!==null)))throw new Error("Some records have values beyond the header.");
+  return parseCSVText(Papa.unparse(rows.map(row=>Array.from({length:width},(_,i)=>row[i] instanceof Date?(row[i] as Date).toISOString():row[i]??""))), file.name);
 }
 
 export const MAX_DOCUMENT_CHARS = 24000;

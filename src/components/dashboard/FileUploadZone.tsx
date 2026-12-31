@@ -14,7 +14,7 @@ const FileUploadZone = ({ onFileSelect, isLoading }: FileUploadZoneProps) => {
   const inputRef = useRef<HTMLInputElement>(null);
 
   // ✅ allowed extensions
-  const allowedExtensions = ["csv", "xlsx", "xls"];
+  const allowedExtensions = ["csv", "xlsx"];
 
   const isValidFile = (file: File) => {
     const ext = file.name.split(".").pop()?.toLowerCase();
@@ -33,7 +33,7 @@ const FileUploadZone = ({ onFileSelect, isLoading }: FileUploadZoneProps) => {
       if (file && isValidFile(file)) {
         onFileSelect(file);
       } else {
-        toast.error("Choose CSV or Excel");
+        toast.error("Choose CSV or XLSX");
       }
     },
     [onFileSelect, isLoading]
@@ -48,7 +48,7 @@ const FileUploadZone = ({ onFileSelect, isLoading }: FileUploadZoneProps) => {
     if (file && isValidFile(file)) {
       onFileSelect(file);
     } else {
-      toast.error("Choose CSV or Excel");
+      toast.error("Choose CSV or XLSX");
     }
   };
 
@@ -86,7 +86,7 @@ const FileUploadZone = ({ onFileSelect, isLoading }: FileUploadZoneProps) => {
           </h2>
 
           <p className="text-xs text-muted-foreground mb-6 leading-relaxed max-w-sm mx-auto">
-            CSV or Excel (first worksheet), up to 5 MB, 10,000 rows and 80 columns. Analysis runs locally.
+            CSV or XLSX (first worksheet), up to 5 MB, 10,000 rows and 80 columns. Analysis runs locally.
           </p>
 
           {!isLoading && (
@@ -100,7 +100,7 @@ const FileUploadZone = ({ onFileSelect, isLoading }: FileUploadZoneProps) => {
         <input
           ref={inputRef}
           type="file"
-          accept=".csv,.xlsx,.xls"
+          accept=".csv,.xlsx"
           className="hidden"
           onChange={handleChange}
         />
